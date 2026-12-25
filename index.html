@@ -1335,6 +1335,83 @@
     let disbTab = 'ALL';
     let laporanTab = 'rev';
 
+    /* ================= SHARED PAGINATION HELPER (15/20/25/50/100/Semua) ================= */
+    const __angPgState = {};
+    const __angPgHandlers = {};
+    function applyAngTablePagination(key, rows, opts) {
+      const stKey = 'ALQALAM_PG_ANG_' + key;
+      if (!__angPgState[key]) {
+        let defSize = 25;
+        try { const sv = localStorage.getItem(stKey); if (sv) defSize = sv === 'ALL' ? 999999 : (Number(sv) || 25); } catch (e) {}
+        __angPgState[key] = { page: 1, size: defSize, lastFilterKey: null };
+      }
+      const st = __angPgState[key];
+      const fKey = opts && opts.filterKey !== undefined ? String(opts.filterKey) : '';
+      if (st.lastFilterKey !== null && st.lastFilterKey !== fKey) st.page = 1;
+      st.lastFilterKey = fKey;
+      __angPgHandlers[key] = opts.rerender;
+      const total = rows.length;
+      const effSize = st.size >= 999999 ? Math.max(1, total) : Math.max(1, st.size);
+      const totalPages = Math.max(1, Math.ceil(total / effSize));
+      if (st.page > totalPages) st.page = totalPages;
+      if (st.page < 1) st.page = 1;
+      const start = (st.page - 1) * effSize;
+      const end = Math.min(total, start + effSize);
+      const items = rows.slice(start, end);
+
+      let bar = opts.barId ? document.getElementById(opts.barId) : document.getElementById('pgBar_' + key);
+      if (!bar && opts.tbodyId) {
+        const tb = document.getElementById(opts.tbodyId);
+        const wrap = tb ? (tb.closest('.overflow-x-auto') || tb.closest('table')) : null;
+        if (wrap) {
+          bar = document.createElement('div');
+          bar.id = 'pgBar_' + key;
+          bar.className = 'pt-2.5 mt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px]';
+          wrap.insertAdjacentElement('afterend', bar);
+        }
+      }
+      if (bar) {
+        const curOpt = st.size >= 999999 ? 'ALL' : String(st.size);
+        const winStart = Math.max(1, st.page - 2);
+        const winEnd = Math.min(totalPages, winStart + 4);
+        let pBtns = '';
+        for (let p = winStart; p <= winEnd; p++) {
+          pBtns += `<button type="button" onclick="__pgGoAng('${key}',${p})" class="px-2 py-1 rounded border text-[11px] ${p === st.page ? 'bg-emerald-700 text-white border-emerald-700 font-bold' : 'bg-white border-slate-200 hover:bg-slate-100'}">${p}</button>`;
+        }
+        bar.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2 text-slate-500">
+            <span>Halaman <strong class="text-slate-800">${st.page}</strong>/${totalPages} &bull; Baris <strong>${total ? start + 1 : 0}&ndash;${end}</strong> dari <strong>${total}</strong> data</span>
+            <label class="inline-flex items-center gap-1">
+              <span>| Tampil:</span>
+              <select onchange="__pgSizeAng('${key}',this.value)" class="border border-slate-200 rounded-md px-1.5 py-0.5 text-[11px] bg-slate-50 font-bold text-slate-700">
+                ${['15','20','25','50','100','ALL'].map(v => `<option value="${v}" ${curOpt === v ? 'selected' : ''}>${v === 'ALL' ? 'Semua' : v}</option>`).join('')}
+              </select>
+            </label>
+          </div>
+          <div class="flex items-center gap-1">
+            <button type="button" onclick="__pgGoAng('${key}',1)" ${st.page <= 1 ? 'disabled' : ''} class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40">&laquo;</button>
+            <button type="button" onclick="__pgGoAng('${key}',${st.page - 1})" ${st.page <= 1 ? 'disabled' : ''} class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40">&lsaquo;</button>
+            ${pBtns}
+            <button type="button" onclick="__pgGoAng('${key}',${st.page + 1})" ${st.page >= totalPages ? 'disabled' : ''} class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40">&rsaquo;</button>
+            <button type="button" onclick="__pgGoAng('${key}',${totalPages})" ${st.page >= totalPages ? 'disabled' : ''} class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40">&raquo;</button>
+          </div>
+        `;
+      }
+      return items;
+    }
+    window.__pgSizeAng = function (key, val) {
+      if (!__angPgState[key]) __angPgState[key] = { page: 1, size: 25, lastFilterKey: null };
+      __angPgState[key].size = val === 'ALL' ? 999999 : (Number(val) || 25);
+      __angPgState[key].page = 1;
+      try { localStorage.setItem('ALQALAM_PG_ANG_' + key, val); } catch (e) {}
+      if (typeof __angPgHandlers[key] === 'function') __angPgHandlers[key]();
+    };
+    window.__pgGoAng = function (key, page) {
+      if (!__angPgState[key]) return;
+      __angPgState[key].page = Math.max(1, Number(page) || 1);
+      if (typeof __angPgHandlers[key] === 'function') __angPgHandlers[key]();
+    };
+
     function isRunningInsideGas() {
       return typeof google !== 'undefined' && google.script && google.script.run;
     }
@@ -3435,7 +3512,8 @@
         return true;
       });
 
-      document.getElementById('rkasTableBody').innerHTML = list.length ? list.map(r => `
+      const pageList = applyAngTablePagination('rkasAng', list, { tbodyId: 'rkasTableBody', filterKey: `${activePengKey}|${kat}|${q}|${list.length}`, rerender: renderRkasView });
+      document.getElementById('rkasTableBody').innerHTML = pageList.length ? pageList.map(r => `
         <tr class="hover:bg-slate-50">
           <td class="py-2 px-3">
             <div class="font-mono font-bold text-[11px] text-emerald-800">${escHtml(r.Kode_Pos)}</div>
@@ -3890,7 +3968,8 @@
       const canMgmt = role === 'ADMIN_YAYASAN' || role === 'MANAGEMENT';
       const canKeu = role === 'ADMIN_YAYASAN' || role === 'KEUANGAN';
 
-      document.getElementById('disbTableBody').innerHTML = list.length ? list.map(d => {
+      const pageList = applyAngTablePagination('disbAng', list, { tbodyId: 'disbTableBody', filterKey: `${disbTab}|${list.length}`, rerender: renderDisbursementsView });
+      document.getElementById('disbTableBody').innerHTML = pageList.length ? pageList.map(d => {
         const stBadge = d.Status_Pencairan === 'Dicairkan'
           ? 'bg-emerald-100 text-emerald-800'
           : (d.Status_Pencairan === 'Sebagian Dicairkan'
@@ -4627,7 +4706,8 @@
       });
       const tbody = document.getElementById('arkasRefTableBody');
       if (tbody) {
-        tbody.innerHTML = rows.length ? rows.map(r => `
+        const pageRows = applyAngTablePagination('arkasRef', rows, { tbodyId: 'arkasRefTableBody', filterKey: `${q}|${rows.length}`, rerender: renderArkasBosRefView });
+        tbody.innerHTML = pageRows.length ? pageRows.map(r => `
           <tr class="hover:bg-slate-50">
             <td class="py-2 px-3"><div class="font-bold">${escHtml(r.Unit_Sekolah)}</div><div class="text-[10px] text-slate-500">TA BOS ${escHtml(r.Tahun_Anggaran)} &bull; ${escHtml(r.Kode_Kegiatan || '-')}</div></td>
             <td class="py-2 px-3"><div class="font-semibold text-teal-900">${escHtml(r.Standar_SNP)}</div><div class="text-[10px] text-slate-500">${escHtml(r.Komponen_BOSP)}</div></td>
@@ -4683,7 +4763,8 @@
         if (!q) return true;
         return `${l.Timestamp} ${l.User_Pelaku} ${l.Aksi} ${l.Target_ID} ${l.Ringkasan} ${l.Detail_Perubahan}`.toLowerCase().includes(q);
       });
-      tbody.innerHTML = list.length ? list.map(l => `
+      const pageList = applyAngTablePagination('angAudit', list, { tbodyId: 'angAuditLogBody', filterKey: `${q}|${list.length}`, rerender: renderAngAuditLogTable });
+      tbody.innerHTML = pageList.length ? pageList.map(l => `
         <tr class="hover:bg-slate-50">
           <td class="py-1.5 px-3 font-mono text-[10px] text-slate-500 whitespace-nowrap">${escHtml(l.Timestamp || '-')}</td>
           <td class="py-1.5 px-3 font-bold text-slate-800 whitespace-nowrap">${escHtml(l.User_Pelaku || '-')}</td>
