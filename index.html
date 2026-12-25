@@ -536,10 +536,12 @@
           <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3 text-xs">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-wrap gap-1.5 bg-slate-100 p-1 rounded-xl font-bold">
-                <button type="button" id="disbTabALL" onclick="setDisbursementTab('ALL')" class="px-3 py-1.5 rounded-lg transition">Semua Pengajuan</button>
-                <button type="button" id="disbTabWAIT_MGMT" onclick="setDisbursementTab('Menunggu Management')" class="px-3 py-1.5 rounded-lg transition">1. Approval Management</button>
-                <button type="button" id="disbTabWAIT_KEU" onclick="setDisbursementTab('Disetujui Management')" class="px-3 py-1.5 rounded-lg transition">2. Pencairan Keuangan</button>
-                <button type="button" id="disbTabDONE" onclick="setDisbursementTab('Dicairkan')" class="px-3 py-1.5 rounded-lg transition">3. Dicairkan &amp; LPJ</button>
+                <button type="button" id="disbTabALL" onclick="setDisbursementTab('ALL')" class="px-2.5 py-1.5 rounded-lg transition">Semua</button>
+                <button type="button" id="disbTabWAIT_KABAG" onclick="setDisbursementTab('WAIT_KABAG')" class="px-2.5 py-1.5 rounded-lg transition">1. Kabag SDM</button>
+                <button type="button" id="disbTabWAIT_DIR" onclick="setDisbursementTab('WAIT_DIR')" class="px-2.5 py-1.5 rounded-lg transition">2. Direktur</button>
+                <button type="button" id="disbTabPPD_YAYASAN" onclick="setDisbursementTab('PPD_YAYASAN')" class="px-2.5 py-1.5 rounded-lg transition">3. PPD &amp; Yayasan</button>
+                <button type="button" id="disbTabSIAP_CAIR" onclick="setDisbursementTab('SIAP_CAIR')" class="px-2.5 py-1.5 rounded-lg transition">4. Siap Cair</button>
+                <button type="button" id="disbTabDONE" onclick="setDisbursementTab('Dicairkan')" class="px-2.5 py-1.5 rounded-lg transition">5. Dicairkan &amp; LPJ</button>
               </div>
               <div class="flex flex-wrap items-center gap-2">
                 <input id="disbSearchInput" type="text" oninput="renderPencairanView()" placeholder="Cari No. SPD / Program / Pemohon..." class="w-56 border border-slate-300 rounded-xl px-3 py-1.5">
@@ -671,6 +673,34 @@
                 <div>
                   <label class="block font-bold text-slate-600 mb-1">Kabag Keuangan</label>
                   <input id="setKabagKeu" type="text" class="w-full border border-slate-300 rounded-xl px-2.5 py-2">
+                </div>
+              </div>
+              <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
+                <div class="font-extrabold text-emerald-950 text-[11px]">Pengaturan Dinamis Approval PPA, PPD &amp; Non-Anggaran (HRIS Personal)</div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div>
+                    <label class="block font-bold text-slate-700 mb-1">Batas Nominal Wajib Yayasan (Rp)</label>
+                    <input id="setPpaThresholdYayasan" type="number" min="0" step="100000" placeholder="0 = Semua nominal wajib Yayasan" class="w-full border border-emerald-300 rounded-xl px-2.5 py-1.5 font-mono font-bold bg-white">
+                    <div class="text-[10px] text-slate-500 mt-0.5">0 = semua wajib PPD/Ketua I/Ketum. &gt;0 = nominal &le; batas langsung Siap Cair setelah Direktur.</div>
+                  </div>
+                  <div>
+                    <label class="block font-bold text-slate-700 mb-1">Username Verifikator PPA (Kabag SDM)</label>
+                    <input id="setApproverKabagSdm" type="text" placeholder="Kosong = auto struktur STR-06 / HRD" class="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 font-mono bg-white">
+                  </div>
+                  <div>
+                    <label class="block font-bold text-slate-700 mb-1">Username Direktur Eksekutif</label>
+                    <input id="setApproverDirektur" type="text" placeholder="Kosong = auto ROLE-DIREKTUR / STR-05" class="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 font-mono bg-white">
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label class="block font-bold text-slate-700 mb-1">Username Ketua I Yayasan</label>
+                    <input id="setApproverKetua1" type="text" placeholder="Kosong = auto ROLE-KETUA1" class="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 font-mono bg-white">
+                  </div>
+                  <div>
+                    <label class="block font-bold text-slate-700 mb-1">Username Ketua Umum Yayasan</label>
+                    <input id="setApproverKetuaUmum" type="text" placeholder="Kosong = auto ROLE-KETUA / STR-02" class="w-full border border-slate-300 rounded-xl px-2.5 py-1.5 font-mono bg-white">
+                  </div>
                 </div>
               </div>
               <div class="flex items-center justify-between pt-1">
@@ -3930,16 +3960,7 @@
 
     function setDisbursementTab(tab) {
       disbTab = tab;
-      const ids = {
-        ALL: 'disbTabALL',
-        'Menunggu Management': 'disbTabWAIT_MGMT',
-        'Disetujui Management': 'disbTabWAIT_KEU',
-        Dicairkan: 'disbTabDONE'
-      };
-      Object.keys(ids).forEach(k => {
-        const el = document.getElementById(ids[k]);
-        if (el) el.className = tab === k ? 'px-3 py-1.5 rounded-lg bg-emerald-700 text-white' : 'px-3 py-1.5 rounded-lg text-slate-600';
-      });
+      setDisbTabStylesOnly(tab);
       renderPencairanView();
     }
 
@@ -3952,15 +3973,22 @@
       const list = (angState.disbursements || []).filter(d => {
         if (normAngText(d.Tahun_Ajaran) !== normAngText(ta)) return false;
         if (!matchesAngEntitas(d.Entitas_Pengelola, ent)) return false;
+        const st = String(d.Status_Pencairan || '').trim();
         if (disbTab !== 'ALL') {
-          if (disbTab === 'Disetujui Management') {
-            if (d.Status_Pencairan !== 'Disetujui Management' && d.Status_Pencairan !== 'Sebagian Dicairkan') return false;
-          } else if (d.Status_Pencairan !== disbTab) {
+          if (disbTab === 'WAIT_KABAG') {
+            if (st !== 'Menunggu Kabag SDM' && st !== 'Menunggu Management') return false;
+          } else if (disbTab === 'WAIT_DIR') {
+            if (st !== 'Menunggu Direktur Eksekutif') return false;
+          } else if (disbTab === 'PPD_YAYASAN') {
+            if (!['Disetujui Management', 'Menunggu Ketua I', 'Menunggu Ketua Umum'].includes(st)) return false;
+          } else if (disbTab === 'SIAP_CAIR') {
+            if (st !== 'Siap Dicairkan' && st !== 'Sebagian Dicairkan') return false;
+          } else if (st !== disbTab) {
             return false;
           }
         }
         if (q) {
-          const hay = `${d.No_Pengajuan} ${d.Nama_Program} ${d.Kode_Pos} ${d.Pemohon_Nama} ${d.Unit_Sekolah}`.toLowerCase();
+          const hay = `${d.No_Pengajuan} ${d.No_PPD || ''} ${d.Nama_Program} ${d.Kode_Pos} ${d.Pemohon_Nama} ${d.Unit_Sekolah}`.toLowerCase();
           if (hay.indexOf(q) === -1) return false;
         }
         return true;
@@ -3970,20 +3998,25 @@
       const canMgmt = role === 'ADMIN_YAYASAN' || role === 'MANAGEMENT';
       const canKeu = role === 'ADMIN_YAYASAN' || role === 'KEUANGAN';
 
-      const pageList = applyAngTablePagination('disbAng', list, { tbodyId: 'disbTableBody', filterKey: `${disbTab}|${list.length}`, rerender: renderPencairanView });
+      const pageList = applyAngTablePagination('disbAng', list, { tbodyId: 'disbTableBody', filterKey: `${disbTab}|${q}|${list.length}`, rerender: renderPencairanView });
       document.getElementById('disbTableBody').innerHTML = pageList.length ? pageList.map(d => {
-        const stBadge = d.Status_Pencairan === 'Dicairkan'
+        const st = String(d.Status_Pencairan || '').trim();
+        const stBadge = st === 'Dicairkan'
           ? 'bg-emerald-100 text-emerald-800'
-          : (d.Status_Pencairan === 'Sebagian Dicairkan'
+          : (st === 'Sebagian Dicairkan' || st === 'Siap Dicairkan'
             ? 'bg-teal-100 text-teal-900'
-            : (d.Status_Pencairan === 'Disetujui Management'
+            : (st === 'Disetujui Management' || st === 'Menunggu Ketua I' || st === 'Menunggu Ketua Umum'
               ? 'bg-sky-100 text-sky-800'
-              : (d.Status_Pencairan === 'Menunggu Management' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-700')));
+              : (st === 'Menunggu Kabag SDM' || st === 'Menunggu Direktur Eksekutif' || st === 'Menunggu Management'
+                ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-700')));
+        const stDisplay = st === 'Disetujui Management' ? 'PPA Approved (Tunggu PPD)' : st;
         const mLabel = ACADEMIC_MONTHS_UI.find(m => m.key === d.Bulan_Pelaksanaan)?.label || d.Bulan_Pelaksanaan || '-';
+        const isPendingPpa = st === 'Menunggu Kabag SDM' || st === 'Menunggu Direktur Eksekutif' || st === 'Menunggu Management';
         return `
           <tr class="hover:bg-slate-50">
             <td class="py-2 px-3">
               <div class="font-mono font-bold text-slate-900">${escHtml(d.No_Pengajuan)}</div>
+              ${d.No_PPD ? `<div class="text-[10px] font-mono font-bold text-indigo-700">${escHtml(d.No_PPD)}</div>` : ''}
               <div class="text-[10px] text-slate-400">${escHtml(d.Tanggal_Pengajuan)} &bull; ${escHtml(d.Pemohon_Nama || '-')}</div>
             </td>
             <td class="py-2 px-3">
@@ -3999,15 +4032,19 @@
             <td class="py-2 px-3 text-right font-semibold text-sky-800">${d.Nominal_Disetujui > 0 ? formatRp(d.Nominal_Disetujui) : '-'}</td>
             <td class="py-2 px-3 text-right font-extrabold text-emerald-800">${d.Nominal_Dicairkan > 0 ? formatRp(d.Nominal_Dicairkan) : '-'}</td>
             <td class="py-2 px-3 text-center">
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${stBadge}">${escHtml(d.Status_Pencairan)}</span>
-              ${d.Status_Pencairan === 'Dicairkan' ? `<div class="text-[9px] mt-0.5 ${d.Status_LPJ === 'Sudah LPJ' ? 'text-emerald-700 font-bold' : 'text-amber-700'}">LPJ: ${d.Status_LPJ === 'Sudah LPJ' ? formatRp(d.Nominal_LPJ) : 'Belum'}</div>` : ''}
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${stBadge}">${escHtml(stDisplay)}</span>
+              ${d.Verif_Kabag_By ? `<div class="text-[9px] text-slate-400 mt-0.5">Kabag: ${escHtml(d.Verif_Kabag_By)}</div>` : ''}
+              ${d.Approved_Management_By ? `<div class="text-[9px] text-slate-400">Dir: ${escHtml(d.Approved_Management_By)}</div>` : ''}
+              ${d.Approved_Ketua1_By ? `<div class="text-[9px] text-slate-400">Ket1: ${escHtml(d.Approved_Ketua1_By)}</div>` : ''}
+              ${d.Approved_Ketua_Umum_By ? `<div class="text-[9px] text-slate-400">Ketum: ${escHtml(d.Approved_Ketua_Umum_By)}</div>` : ''}
+              ${st === 'Dicairkan' ? `<div class="text-[9px] mt-0.5 ${d.Status_LPJ === 'Sudah LPJ' ? 'text-emerald-700 font-bold' : 'text-amber-700'}">LPJ: ${d.Status_LPJ === 'Sudah LPJ' ? formatRp(d.Nominal_LPJ) : 'Belum'}</div>` : ''}
             </td>
             <td class="py-2 px-3 text-center whitespace-nowrap space-x-1">
-              ${d.Status_Pencairan === 'Menunggu Management' && canMgmt ? `<button type="button" onclick="openMgmtApproveModal('${escHtml(d.ID_Pencairan)}')" class="px-2 py-1 rounded-lg bg-amber-500 text-slate-950 font-extrabold text-[10px]">Approve Mgmt</button>` : ''}
-              ${(d.Status_Pencairan === 'Disetujui Management' || d.Status_Pencairan === 'Sebagian Dicairkan') && canKeu ? `<button type="button" onclick="openKeuDisburseModal('${escHtml(d.ID_Pencairan)}')" class="px-2 py-1 rounded-lg bg-emerald-700 text-white font-extrabold text-[10px]">Cairkan Keu</button>` : ''}
-              ${(d.Status_Pencairan === 'Dicairkan' || d.Status_Pencairan === 'Sebagian Dicairkan') ? `<button type="button" onclick="openLpjModal('${escHtml(d.ID_Pencairan)}')" class="px-2 py-1 rounded-lg bg-sky-50 text-sky-800 font-bold text-[10px]">LPJ</button>` : ''}
-              ${(d.Status_Pencairan === 'Dicairkan' || d.Status_Pencairan === 'Sebagian Dicairkan') ? `<button type="button" onclick="openPrintSpdDoc('${escHtml(d.ID_Pencairan)}')" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold text-[10px]">Bukti</button>` : ''}
-              ${(d.Status_Pencairan === 'Menunggu Management' || d.Status_Pencairan === 'Disetujui Management') ? `<button type="button" onclick="cancelDisbursementUI('${escHtml(d.ID_Pencairan)}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold text-[10px]">Batal</button>` : ''}
+              ${isPendingPpa && canMgmt ? `<button type="button" onclick="openMgmtApproveModal('${escHtml(d.ID_Pencairan)}')" class="px-2 py-1 rounded-lg bg-amber-500 text-slate-950 font-extrabold text-[10px]">${st === 'Menunggu Kabag SDM' ? 'Verif Admin' : 'Approve Admin'}</button>` : ''}
+              ${(st === 'Siap Dicairkan' || st === 'Sebagian Dicairkan') && canKeu ? `<button type="button" onclick="openKeuDisburseModal('${escHtml(d.ID_Pencairan)}')" class="px-2 py-1 rounded-lg bg-emerald-700 text-white font-extrabold text-[10px]">Cairkan Keu</button>` : ''}
+              ${(st === 'Dicairkan' || st === 'Sebagian Dicairkan') ? `<button type="button" onclick="openLpjModal('${escHtml(d.ID_Pencairan)}')" class="px-2 py-1 rounded-lg bg-sky-50 text-sky-800 font-bold text-[10px]">LPJ</button>` : ''}
+              ${(st === 'Dicairkan' || st === 'Sebagian Dicairkan') ? `<button type="button" onclick="openPrintSpdDoc('${escHtml(d.ID_Pencairan)}')" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold text-[10px]">Bukti</button>` : ''}
+              ${(isPendingPpa || st === 'Disetujui Management' || st === 'Menunggu Ketua I' || st === 'Menunggu Ketua Umum') ? `<button type="button" onclick="cancelDisbursementUI('${escHtml(d.ID_Pencairan)}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold text-[10px]">Batal</button>` : ''}
             </td>
           </tr>
         `;
@@ -4017,13 +4054,15 @@
     function setDisbTabStylesOnly(tab) {
       const ids = {
         ALL: 'disbTabALL',
-        'Menunggu Management': 'disbTabWAIT_MGMT',
-        'Disetujui Management': 'disbTabWAIT_KEU',
+        WAIT_KABAG: 'disbTabWAIT_KABAG',
+        WAIT_DIR: 'disbTabWAIT_DIR',
+        PPD_YAYASAN: 'disbTabPPD_YAYASAN',
+        SIAP_CAIR: 'disbTabSIAP_CAIR',
         Dicairkan: 'disbTabDONE'
       };
       Object.keys(ids).forEach(k => {
         const el = document.getElementById(ids[k]);
-        if (el) el.className = tab === k ? 'px-3 py-1.5 rounded-lg bg-emerald-700 text-white' : 'px-3 py-1.5 rounded-lg text-slate-600';
+        if (el) el.className = tab === k ? 'px-2.5 py-1.5 rounded-lg bg-emerald-700 text-white' : 'px-2.5 py-1.5 rounded-lg text-slate-600';
       });
     }
 
@@ -4734,6 +4773,11 @@
       document.getElementById('setKetuaYayasan').value = st.KETUA_YAYASAN || '';
       document.getElementById('setKetuaMgmt').value = st.KETUA_MANAGEMENT || '';
       document.getElementById('setKabagKeu').value = st.KABAG_KEUANGAN || '';
+      if (document.getElementById('setPpaThresholdYayasan')) document.getElementById('setPpaThresholdYayasan').value = st.PPA_THRESHOLD_YAYASAN || '0';
+      if (document.getElementById('setApproverKabagSdm')) document.getElementById('setApproverKabagSdm').value = st.APPROVER_KABAG_SDM_USER || '';
+      if (document.getElementById('setApproverDirektur')) document.getElementById('setApproverDirektur').value = st.APPROVER_DIREKTUR_USER || '';
+      if (document.getElementById('setApproverKetua1')) document.getElementById('setApproverKetua1').value = st.APPROVER_KETUA1_USER || '';
+      if (document.getElementById('setApproverKetuaUmum')) document.getElementById('setApproverKetuaUmum').value = st.APPROVER_KETUA_UMUM_USER || '';
 
       const link = document.getElementById('setAngSheetLink');
       if (angState.anggaranSpreadsheetUrl) {
@@ -4987,7 +5031,12 @@
           BANK_LIST: document.getElementById('setBankList').value.trim(),
           KETUA_YAYASAN: document.getElementById('setKetuaYayasan').value.trim(),
           KETUA_MANAGEMENT: document.getElementById('setKetuaMgmt').value.trim(),
-          KABAG_KEUANGAN: document.getElementById('setKabagKeu').value.trim()
+          KABAG_KEUANGAN: document.getElementById('setKabagKeu').value.trim(),
+          PPA_THRESHOLD_YAYASAN: document.getElementById('setPpaThresholdYayasan')?.value.trim() || '0',
+          APPROVER_KABAG_SDM_USER: document.getElementById('setApproverKabagSdm')?.value.trim() || '',
+          APPROVER_DIREKTUR_USER: document.getElementById('setApproverDirektur')?.value.trim() || '',
+          APPROVER_KETUA1_USER: document.getElementById('setApproverKetua1')?.value.trim() || '',
+          APPROVER_KETUA_UMUM_USER: document.getElementById('setApproverKetuaUmum')?.value.trim() || ''
         };
         const connChanged = (prev.POS_SPREADSHEET_ID || '') !== payload.POS_SPREADSHEET_ID || (prev.POS_WEB_APP_URL || '') !== payload.POS_WEB_APP_URL;
         const res = await callAngApi('updateAnggaranSettings', [payload]);
