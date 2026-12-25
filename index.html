@@ -1362,7 +1362,7 @@
       let bar = opts.barId ? document.getElementById(opts.barId) : document.getElementById('pgBar_' + key);
       if (!bar && opts.tbodyId) {
         const tb = document.getElementById(opts.tbodyId);
-        const wrap = tb ? (tb.closest('.overflow-x-auto') || tb.closest('table')) : null;
+        const wrap = tb ? (tb.closest('.overflow-x-auto, .overflow-auto') || tb.closest('table')) : null;
         if (wrap) {
           bar = document.createElement('div');
           bar.id = 'pgBar_' + key;
@@ -2184,7 +2184,8 @@
         return `${r.Entitas_Pengelola} ${r.Unit_Sekolah} ${r.Nama_Skema} ${r.Kode_Skema}`.toLowerCase().indexOf(q) >= 0;
       });
 
-      document.getElementById('dashPaguTableBody').innerHTML = filteredRows.length ? filteredRows.map(r => {
+      const pageDashRows = applyAngTablePagination('dashPagu', filteredRows, { tbodyId: 'dashPaguTableBody', filterKey: `${ta}|${ent}|${q}|${filteredRows.length}`, rerender: renderPenerimaanRekapTab });
+      document.getElementById('dashPaguTableBody').innerHTML = pageDashRows.length ? pageDashRows.map(r => {
         const pctMasuk = r.Pagu_Final > 0 ? Math.round((r.Terbayar_Alokasi / r.Pagu_Final) * 100) : 0;
         return `
           <tr class="hover:bg-emerald-50/40">
@@ -3029,7 +3030,8 @@
       }
 
       const extras = (angState.potensiLain || []).filter(p => p.Tahun_Ajaran === ta);
-      document.getElementById('potensiLainTableBody').innerHTML = extras.length ? extras.map(p => `
+      const pageExtras = applyAngTablePagination('potensiLain', extras, { tbodyId: 'potensiLainTableBody', filterKey: `${ta}|${extras.length}`, rerender: renderPotensiUnitTab });
+      document.getElementById('potensiLainTableBody').innerHTML = pageExtras.length ? pageExtras.map(p => `
         <tr class="hover:bg-slate-50">
           <td class="py-1.5 px-3 font-bold">${escHtml(p.Sumber_Pendapatan)}<div class="text-[10px] font-normal text-slate-400">${escHtml(p.Keterangan || '')}</div></td>
           <td class="py-1.5 px-3 font-semibold">${escHtml(p.Entitas_Pengelola)} ${p.Unit_Sekolah ? '&bull; ' + escHtml(p.Unit_Sekolah) : ''}</td>
@@ -3968,7 +3970,7 @@
       const canMgmt = role === 'ADMIN_YAYASAN' || role === 'MANAGEMENT';
       const canKeu = role === 'ADMIN_YAYASAN' || role === 'KEUANGAN';
 
-      const pageList = applyAngTablePagination('disbAng', list, { tbodyId: 'disbTableBody', filterKey: `${disbTab}|${list.length}`, rerender: renderDisbursementsView });
+      const pageList = applyAngTablePagination('disbAng', list, { tbodyId: 'disbTableBody', filterKey: `${disbTab}|${list.length}`, rerender: renderPencairanView });
       document.getElementById('disbTableBody').innerHTML = pageList.length ? pageList.map(d => {
         const stBadge = d.Status_Pencairan === 'Dicairkan'
           ? 'bg-emerald-100 text-emerald-800'
@@ -4706,7 +4708,7 @@
       });
       const tbody = document.getElementById('arkasRefTableBody');
       if (tbody) {
-        const pageRows = applyAngTablePagination('arkasRef', rows, { tbodyId: 'arkasRefTableBody', filterKey: `${q}|${rows.length}`, rerender: renderArkasBosRefView });
+        const pageRows = applyAngTablePagination('arkasRef', rows, { tbodyId: 'arkasRefTableBody', filterKey: `${q}|${rows.length}`, rerender: renderArkasRefView });
         tbody.innerHTML = pageRows.length ? pageRows.map(r => `
           <tr class="hover:bg-slate-50">
             <td class="py-2 px-3"><div class="font-bold">${escHtml(r.Unit_Sekolah)}</div><div class="text-[10px] text-slate-500">TA BOS ${escHtml(r.Tahun_Anggaran)} &bull; ${escHtml(r.Kode_Kegiatan || '-')}</div></td>
@@ -4739,7 +4741,9 @@
         link.classList.remove('hidden');
       }
 
-      document.getElementById('angUsersTableBody').innerHTML = (angState.users || []).map(u => `
+      const angUsers = angState.users || [];
+      const pageAngUsers = applyAngTablePagination('angUsers', angUsers, { tbodyId: 'angUsersTableBody', filterKey: String(angUsers.length), rerender: renderSettingsView });
+      document.getElementById('angUsersTableBody').innerHTML = pageAngUsers.map(u => `
         <tr class="hover:bg-slate-50">
           <td class="py-2 px-2 font-bold">${escHtml(u.Username)}</td>
           <td class="py-2 px-2">${escHtml(u.Nama_Lengkap)}<div class="text-[10px] text-slate-400">${escHtml(u.Entitas_Akses)} (${escHtml(u.Unit_Akses)})</div></td>
