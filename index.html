@@ -1516,24 +1516,17 @@
       const btn = document.getElementById('btnLoginSubmit');
       const oldBtnHtml = btn ? btn.innerHTML : '';
       btn.disabled = true;
-      btn.innerHTML = `<span class="inline-block w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span> <span>Memverifikasi &amp; Memuat...</span>`;
+      btn.innerHTML = `<span class="inline-block w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span> <span>Memverifikasi Akun...</span>`;
 
       try {
-        const ANG_IDB_KEY = 'ALQALAM_ANG_SNAP_V1';
-        const snap = await idbGetCacheAng_(ANG_IDB_KEY);
-        const clientVer = (snap && snap.dataVersion && snap.data && (Date.now() - (snap.savedAt || 0) < 900000)) ? snap.dataVersion : '';
         const uname = document.getElementById('loginUsername').value.trim();
         const pwd = document.getElementById('loginPassword').value;
-        const res = await callAngApi('loginAnggaranApp', [uname, pwd, true, clientVer]);
+        const res = await callAngApi('loginAnggaranApp', [uname, pwd, false]);
         angState.user = res.user;
         try { sessionStorage.setItem(STORAGE_ANG_USER, JSON.stringify(res.user)); } catch (er) {}
-        let bootData = res.initialData || null;
-        if (bootData && bootData.unchanged) {
-          bootData = (snap && snap.data) ? snap.data : null;
-        } else if (bootData && bootData.success && bootData.dataVersion) {
-          idbPutCacheAng_(ANG_IDB_KEY, { dataVersion: bootData.dataVersion, savedAt: Date.now(), data: bootData });
-        }
-        await enterAnggaranApp(bootData);
+        const snap = await idbGetCacheAng_('ALQALAM_ANG_SNAP_V1');
+        const hasSnap = !!(snap && snap.data && snap.data.success);
+        await enterAnggaranApp(hasSnap ? snap.data : null, hasSnap);
       } catch (err) {
         errBox.innerText = err.message || 'Gagal login.';
         errBox.classList.remove('hidden');
@@ -1614,7 +1607,7 @@
       }
     }
 
-    async function enterAnggaranApp(preloadedData) {
+    async function enterAnggaranApp(preloadedData, needsBgSync) {
       document.getElementById('loginView').classList.add('hidden');
       document.getElementById('appShell').classList.remove('hidden');
       clearLoginFormInputs();
@@ -1630,9 +1623,12 @@
         updatePosBadge();
         updateSidebarPendingBadge();
         switchAngView('dashboard');
+        if (needsBgSync) {
+          reloadAnggaranData(false, true).catch(() => {});
+        }
       } else {
-        await reloadAnggaranData(false, true);
         switchAngView('dashboard');
+        await reloadAnggaranData(false, true);
       }
     }
 
@@ -1686,9 +1682,10 @@
       try {
         if (forceFullSync || !angState.academicYearsList.length) {
           const snap = !showToast ? await idbGetCacheAng_('ALQALAM_ANG_SNAP_V1') : null;
-          const clientVer = (!showToast && snap && snap.dataVersion && snap.data && (Date.now() - (snap.savedAt || 0) < 900000)) ? snap.dataVersion : '';
+          const clientVer = (!showToast && snap && snap.dataVersion && snap.data) ? snap.dataVersion : '';
           let data = await callAngApi('getInitialAnggaranData', [!!showToast, clientVer]);
           if (data && data.unchanged && snap && snap.data) {
+            if (angState.posBuckets && angState.rkasItems && angState.academicYearsList.length > 0 && angState._hydratedOnce) return;
             data = snap.data;
           } else if (data && data.unchanged) {
             data = await callAngApi('getInitialAnggaranData', [true, '']);
@@ -5105,6 +5102,7 @@
         }
       } catch (e) {}
       clearLoginFormInputs();
+      try { callAngApi('ping', []).catch(() => {}); } catch (e) {}
     });
   </script>
 </body>
