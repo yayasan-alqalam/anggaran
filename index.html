@@ -196,6 +196,13 @@
               <option value="Koperasi">Koperasi</option>
             </select>
           </div>
+          <div class="flex items-center gap-1.5 bg-amber-50 border border-amber-300 rounded-xl px-2.5 py-1.5" title="Mode proyeksi siswa baru untuk tahun ajaran">
+            <span class="text-[10px] font-bold text-amber-900">SISWA BARU:</span>
+            <select id="globalProjModeFilter" onchange="onGlobalProjModeChange(this.value)" class="bg-transparent font-extrabold text-amber-950 focus:outline-none text-xs">
+              <option value="RIIL">Riil (Lulus Obs.)</option>
+              <option value="TARGET">Target Siswa Baru</option>
+            </select>
+          </div>
         </div>
       </header>
 
@@ -251,6 +258,7 @@
 
           <!-- TAB 1: POTENSI PENERIMAAN PER UNIT (KOTOR, DISKON, BERSIH) -->
           <div id="paguPanePotensi" class="space-y-3">
+            <div id="potensiProjectionControlBox" class="bg-white rounded-2xl border border-emerald-200 p-3 shadow-sm space-y-2.5 text-xs"></div>
             <div id="potensiUnitTablesWrap" class="space-y-3"></div>
 
             <!-- POTENSI PENDAPATAN TAMBAHAN (NON-POS / BOS / USAHA) -->
@@ -636,6 +644,10 @@
               <div>
                 <label class="block font-bold text-slate-600 mb-1">URL Web App GAS POS Siswa (/exec)</label>
                 <input id="setPosWebUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full border border-slate-300 rounded-xl px-3 py-2 font-mono text-[11px]">
+              </div>
+              <div>
+                <label class="block font-bold text-slate-600 mb-1">URL Web App GAS SPMB Admin (/exec) &bull; Kuota &amp; Gelombang Aktif</label>
+                <input id="setSpmbWebUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full border border-slate-300 rounded-xl px-3 py-2 font-mono text-[11px]">
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div>
@@ -1348,6 +1360,9 @@
       posBuckets: [],
       posPriorCarryover: [],
       posSchemeColumns: [],
+      posVirtualMeta: {},
+      posNewStudentMeta: {},
+      spmbTargets: { ok: false, summaryList: [], byTaUnit: {} },
       paguSchemes: [],
       potensiLain: [],
       budgetHeaders: [],
@@ -1364,6 +1379,118 @@
     let paguDraftRows = [];
     let disbTab = 'ALL';
     let laporanTab = 'rev';
+    let newStudentProjMode = 'RIIL';
+    try {
+      const svMode = localStorage.getItem('ALQALAM_ANG_PROJ_MODE');
+      if (svMode === 'TARGET' || svMode === 'RIIL') newStudentProjMode = svMode;
+    } catch (e) {}
+    let targetDraftByTaUnit = {};
+
+    function parseSavedProjectionTargetsUI() {
+      let saved = {};
+      try {
+        const raw = angState.settings?.PROJECTION_TARGETS_JSON;
+        if (raw) saved = JSON.parse(raw);
+      } catch (e) {}
+      targetDraftByTaUnit = saved && typeof saved === 'object' ? { ...saved } : {};
+    }
+
+    function getActiveGelombangForTaUnitUI(ta, unit) {
+      const key = `${ta}|${unit}`;
+      const spmbInfo = angState.spmbTargets?.byTaUnit?.[key];
+      const spmbGel = String(spmbInfo?.activeGelombang || '').trim();
+      const unitMeta = angState.posNewStudentMeta?.[ta]?.[unit];
+      const ratesObj = unitMeta?.Rates_By_Gelombang || {};
+      const availableKeys = Object.keys(ratesObj);
+      if (!availableKeys.length) return spmbGel || 'Reguler';
+      if (spmbGel) {
+        const exact = availableKeys.find(k => k.toLowerCase() === spmbGel.toLowerCase());
+        if (exact) return exact;
+        const fuzzy = availableKeys.find(k => k !== 'TANPA_DISKON' && (spmbGel.toLowerCase().includes(k.toLowerCase()) || k.toLowerCase().includes(spmbGel.toLowerCase())));
+        if (fuzzy) return fuzzy;
+      }
+      if (ratesObj['Gelombang 1']) return 'Gelombang 1';
+      if (ratesObj['Reguler']) return 'Reguler';
+      if (ratesObj['TANPA_DISKON']) return 'TANPA_DISKON';
+      return availableKeys[0];
+    }
+
+    function getTargetNewStudentCountUI(ta, unit) {
+      const key = `${ta}|${unit}`;
+      if (targetDraftByTaUnit[key] !== undefined && targetDraftByTaUnit[key] !== '') {
+        return Math.max(0, Number(targetDraftByTaUnit[key]) || 0);
+      }
+      const spmbQuota = Number(angState.spmbTargets?.byTaUnit?.[key]?.spmbQuotaTotal || 0);
+      if (spmbQuota > 0) return spmbQuota;
+      return Number(angState.posNewStudentMeta?.[ta]?.[unit]?.Real_New_Count || 0);
+    }
+
+    function getEffectivePosBucketsForTA(ta, overrideMode) {
+      const mode = overrideMode || newStudentProjMode || 'RIIL';
+      const taKey = normAngText(ta);
+      const base = (angState.posBuckets || [])
+        .filter(b => normAngText(b.Tahun_Ajaran) === taKey)
+        .map(b => ({ ...b }));
+      if (mode !== 'TARGET') return base;
+
+      const unitMetaMap = angState.posNewStudentMeta?.[ta] || {};
+      const bucketIdxMap = {};
+      base.forEach((b, idx) => {
+        bucketIdxMap[`${b.Unit_Sekolah}|${b.Kode_Skema}`] = idx;
+      });
+
+      Object.keys(unitMetaMap).forEach(unit => {
+        const meta = unitMetaMap[unit];
+        if (!meta) return;
+        const realCnt = Number(meta.Real_New_Count || 0);
+        const targetCnt = Math.max(0, Number(getTargetNewStudentCountUI(ta, unit)) || 0);
+        const deltaSlots = Math.max(0, targetCnt - realCnt);
+        if (deltaSlots <= 0) return;
+
+        const gelKey = getActiveGelombangForTaUnitUI(ta, unit);
+        const rateMap = meta.Rates_By_Gelombang?.[gelKey] || meta.Rates_By_Gelombang?.Reguler || meta.Rates_By_Gelombang?.TANPA_DISKON || {};
+        Object.keys(rateMap).forEach(kat => {
+          const r = rateMap[kat];
+          const addB = (Number(r.Bruto_Per_Siswa) || 0) * deltaSlots;
+          const addD = (Number(r.Diskon_Per_Siswa) || 0) * deltaSlots;
+          const addN = (Number(r.Netto_Per_Siswa) || 0) * deltaSlots;
+          if (addB <= 0 && addN <= 0) return;
+          const bkKey = `${unit}|${kat}`;
+          if (bucketIdxMap[bkKey] !== undefined) {
+            const bk = base[bucketIdxMap[bkKey]];
+            bk.Bruto = (Number(bk.Bruto) || 0) + addB;
+            bk.Diskon = (Number(bk.Diskon) || 0) + addD;
+            bk.Netto = (Number(bk.Netto) || 0) + addN;
+            bk.Jumlah_Siswa_Potensial = (Number(bk.Jumlah_Siswa_Potensial) || 0) + deltaSlots;
+          } else {
+            bucketIdxMap[bkKey] = base.length;
+            base.push({
+              Tahun_Ajaran: ta,
+              Unit_Sekolah: unit,
+              Kode_Skema: kat,
+              Periode_Tipe: r.Periode_Tipe || 'TAHUNAN',
+              Jumlah_Siswa_Potensial: deltaSlots,
+              Bruto: addB,
+              Diskon: addD,
+              Netto: addN,
+              Terbayar: 0,
+              Tagihan_Generated_Netto: 0,
+              Sisa_Piutang_Tagihan: 0
+            });
+          }
+        });
+      });
+
+      return base;
+    }
+
+    function onGlobalProjModeChange(val) {
+      newStudentProjMode = val === 'TARGET' ? 'TARGET' : 'RIIL';
+      try { localStorage.setItem('ALQALAM_ANG_PROJ_MODE', newStudentProjMode); } catch (e) {}
+      const sel = document.getElementById('globalProjModeFilter');
+      if (sel && sel.value !== newStudentProjMode) sel.value = newStudentProjMode;
+      renderCurrentView();
+    }
 
     /* ================= SHARED PAGINATION HELPER (15/20/25/50/100/Semua) ================= */
     const __angPgState = {};
@@ -1706,6 +1833,9 @@
           const mergedTAs = new Set([...(angState.academicYearsList || []), ...(op.extraTAs || [])]);
           angState.academicYearsList = Array.from(mergedTAs).sort();
         }
+        parseSavedProjectionTargetsUI();
+        const pmSel = document.getElementById('globalProjModeFilter');
+        if (pmSel) pmSel.value = newStudentProjMode;
         populateGlobalSelectors();
         updatePosBadge();
         updateSidebarPendingBadge();
@@ -1947,9 +2077,9 @@
       return b.indexOf(r) >= 0 || r.indexOf(b) >= 0;
     }
 
-    function computePaguAllocationForTA(ta) {
+    function computePaguAllocationForTA(ta, overrideMode) {
       const taKey = normAngText(ta);
-      const buckets = (angState.posBuckets || []).filter(b => normAngText(b.Tahun_Ajaran) === taKey);
+      const buckets = getEffectivePosBucketsForTA(ta, overrideMode);
       const schemes = (angState.paguSchemes || []).filter(s => normAngText(s.Tahun_Ajaran) === taKey && String(s.Status_Aktif || 'Aktif').trim().toLowerCase() === 'aktif');
       const extras = (angState.potensiLain || []).filter(p => normAngText(p.Tahun_Ajaran) === taKey);
 
@@ -2084,7 +2214,7 @@
         <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm">
           <div class="text-[10px] font-bold text-slate-500">Potensi Bruto (1 TA Full)</div>
           <div class="text-base font-extrabold text-slate-900 mt-1">${formatRp(t.bruto)}</div>
-          <div class="text-[10px] text-slate-400 mt-0.5">Jumlah Siswa &times; Skema Biaya</div>
+          <div class="text-[10px] text-slate-400 mt-0.5">${newStudentProjMode === 'TARGET' ? 'Versi Target Siswa Baru' : 'Versi Siswa Baru Riil'}</div>
         </div>
         <div class="bg-white rounded-2xl border border-emerald-200 p-3.5 shadow-sm">
           <div class="text-[10px] font-bold text-emerald-700">Potongan / Diskon Siswa</div>
@@ -2338,7 +2468,7 @@
         }
       });
 
-      const buckets = (angState.posBuckets || []).filter(b => b.Tahun_Ajaran === ta);
+      const buckets = getEffectivePosBucketsForTA(ta);
       const inRows = [];
       const unitOrder = Array.from(new Set([...(angState.unitsList || []), ...buckets.map(b => b.Unit_Sekolah).filter(Boolean)]));
 
@@ -2877,7 +3007,7 @@
     }
 
     function buildPotensiMatrixRows(ta, metricKey) {
-      const buckets = (angState.posBuckets || []).filter(b => b.Tahun_Ajaran === ta);
+      const buckets = getEffectivePosBucketsForTA(ta);
       const skemaCols = getMasterSkemaOptionsForTA(ta);
       const units = Array.from(new Set([...(angState.unitsList || []), ...buckets.map(b => b.Unit_Sekolah).filter(Boolean)]));
       const cellMap = {};
@@ -2947,7 +3077,7 @@
     }
 
     function renderPosReconciliationTableHtml(ta) {
-      const buckets = (angState.posBuckets || []).filter(b => b.Tahun_Ajaran === ta);
+      const buckets = getEffectivePosBucketsForTA(ta);
       const skemaCols = getMasterSkemaOptionsForTA(ta);
       const skemaNameMap = {};
       skemaCols.forEach(c => { skemaNameMap[c.kode] = c.nama; });
@@ -3033,28 +3163,185 @@
       `;
     }
 
-    function renderPotensiUnitTab() {
-      const ta = getSelectedTA();
+    function onProjectionTargetInputChange(ta, unit, val, rowIdx) {
+      const key = `${ta}|${unit}`;
+      const num = val === '' ? 0 : Math.max(0, Math.round(Number(val) || 0));
+      targetDraftByTaUnit[key] = num;
+
+      const meta = angState.posNewStudentMeta?.[ta]?.[unit] || {};
+      const realCnt = Number(meta.Real_New_Count || 0);
+      const deltaSlots = Math.max(0, num - realCnt);
+      const activeGel = getActiveGelombangForTaUnitUI(ta, unit);
+      const rateMap = meta.Rates_By_Gelombang?.[activeGel] || meta.Rates_By_Gelombang?.Reguler || meta.Rates_By_Gelombang?.TANPA_DISKON || {};
+      const perStudentNetto = Object.values(rateMap).reduce((a, r) => a + (Number(r.Netto_Per_Siswa) || 0), 0);
+      const estAddNetto = deltaSlots * perStudentNetto;
+
+      const slotCell = document.getElementById(`projSlotCell-${rowIdx}`);
+      if (slotCell) {
+        slotCell.className = `py-1.5 px-2 text-center font-bold ${deltaSlots > 0 ? 'text-amber-700' : 'text-slate-400'}`;
+        slotCell.textContent = deltaSlots > 0 ? ('+' + deltaSlots) : '0';
+      }
+      const nettoCell = document.getElementById(`projNettoCell-${rowIdx}`);
+      if (nettoCell) {
+        nettoCell.className = `py-1.5 px-2.5 text-right font-extrabold ${estAddNetto > 0 ? 'text-emerald-800' : 'text-slate-400'} whitespace-nowrap`;
+        nettoCell.textContent = estAddNetto > 0 ? ('+' + formatRp(estAddNetto)) : '-';
+      }
+
+      renderPotensiProjectionComparisonCards_(ta);
+      renderPotensiUnitTabTablesOnly(ta);
+      renderPaguLiveChecks();
+    }
+
+    function renderPotensiProjectionComparisonCards_(ta) {
+      const wrap = document.getElementById('projSummaryCardsWrap');
+      if (!wrap) return;
+      const compRiil = computePaguAllocationForTA(ta, 'RIIL');
+      const compTarget = computePaguAllocationForTA(ta, 'TARGET');
+      const diffNetto = compTarget.totals.netto - compRiil.totals.netto;
+      const diffPagu = compTarget.totals.paguEfektif - compRiil.totals.paguEfektif;
+      wrap.innerHTML = `
+        <div class="p-2.5 rounded-xl border ${newStudentProjMode === 'RIIL' ? 'border-emerald-400 bg-emerald-50/70' : 'border-slate-200 bg-slate-50'}">
+          <div class="text-[10px] font-bold text-emerald-800 uppercase">Versi 1: Siswa Baru Riil</div>
+          <div class="text-sm font-extrabold text-slate-900 mt-0.5">Netto: ${formatRp(compRiil.totals.netto)}</div>
+          <div class="text-[10px] text-slate-600">Pagu Efektif: <strong>${formatRp(compRiil.totals.paguEfektif)}</strong></div>
+        </div>
+        <div class="p-2.5 rounded-xl border ${newStudentProjMode === 'TARGET' ? 'border-amber-400 bg-amber-50/70' : 'border-slate-200 bg-slate-50'}">
+          <div class="text-[10px] font-bold text-amber-800 uppercase">Versi 2: Target Siswa Baru</div>
+          <div class="text-sm font-extrabold text-slate-900 mt-0.5">Netto: ${formatRp(compTarget.totals.netto)}</div>
+          <div class="text-[10px] text-slate-600">Pagu Efektif: <strong>${formatRp(compTarget.totals.paguEfektif)}</strong></div>
+        </div>
+        <div class="p-2.5 rounded-xl border border-sky-200 bg-sky-50/60">
+          <div class="text-[10px] font-bold text-sky-800 uppercase">Selisih Potensi (Target &minus; Riil)</div>
+          <div class="text-sm font-extrabold ${diffNetto > 0 ? 'text-sky-900' : 'text-slate-600'} mt-0.5">+${formatRp(diffNetto)} Netto</div>
+          <div class="text-[10px] text-sky-700">Selisih Pagu Efektif: <strong>+${formatRp(diffPagu)}</strong></div>
+        </div>
+      `;
+    }
+
+    async function saveProjectionTargetsUI() {
+      const btn = document.getElementById('btnSaveProjTargets');
+      if (btn) btn.disabled = true;
+      try {
+        const cleanJson = JSON.stringify(targetDraftByTaUnit || {});
+        const res = await callAngApi('updateAnggaranSettings', [{ PROJECTION_TARGETS_JSON: cleanJson }]);
+        angState.settings = res.settings || { ...angState.settings, PROJECTION_TARGETS_JSON: cleanJson };
+        alert('Target Siswa Baru berhasil disimpan untuk Yayasan.');
+      } catch (err) {
+        alert('Gagal menyimpan target: ' + (err.message || err));
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    function renderPotensiProjectionControlBox(ta) {
+      const box = document.getElementById('potensiProjectionControlBox');
+      if (!box) return;
+      const vMeta = angState.posVirtualMeta?.[ta];
+      const unitMetaMap = angState.posNewStudentMeta?.[ta] || {};
+      const units = Array.from(new Set([...(angState.unitsList || []), ...Object.keys(unitMetaMap)]));
+
+      const virtualBadge = vMeta?.isVirtual
+        ? `<span class="px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-900 font-bold text-[10px]">Naik Kelas Virtual Aktif: ${vMeta.promotedCount || 0} siswa lanjut &bull; ${vMeta.graduatedCount || 0} kelas akhir lulus</span>`
+        : `<span class="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-600 font-semibold text-[10px]">Data Siswa TA ${escHtml(ta)}: ${vMeta?.existingCount || 0} existing &bull; ${vMeta?.realNewStudentCount || 0} baru SPMB</span>`;
+
+      const unitRowsHtml = units.length ? units.map((u, rowIdx) => {
+        const meta = unitMetaMap[u] || {};
+        const key = `${ta}|${u}`;
+        const spmbInfo = angState.spmbTargets?.byTaUnit?.[key] || {};
+        const spmbQuota = Number(spmbInfo.spmbQuotaTotal || 0);
+        const existingCnt = Number(meta.Existing_Count || 0);
+        const realCnt = Number(meta.Real_New_Count || 0);
+        const targetCnt = getTargetNewStudentCountUI(ta, u);
+        const deltaSlots = Math.max(0, targetCnt - realCnt);
+        const activeGel = getActiveGelombangForTaUnitUI(ta, u);
+        const rateMap = meta.Rates_By_Gelombang?.[activeGel] || meta.Rates_By_Gelombang?.Reguler || meta.Rates_By_Gelombang?.TANPA_DISKON || {};
+        const perStudentNetto = Object.values(rateMap).reduce((a, r) => a + (Number(r.Netto_Per_Siswa) || 0), 0);
+        const perStudentDiskon = Object.values(rateMap).reduce((a, r) => a + (Number(r.Diskon_Per_Siswa) || 0), 0);
+        const estAddNetto = deltaSlots * perStudentNetto;
+
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-1.5 px-2.5 font-bold text-slate-900 whitespace-nowrap">${escHtml(u)}</td>
+            <td class="py-1.5 px-2 text-center font-semibold text-slate-700">${existingCnt}</td>
+            <td class="py-1.5 px-2 text-center font-extrabold text-emerald-800">${realCnt}</td>
+            <td class="py-1.5 px-2 text-center font-semibold text-sky-800">${spmbQuota > 0 ? spmbQuota : '-'}</td>
+            <td class="py-1.5 px-2 text-center">
+              <input type="number" min="0" value="${targetCnt}" oninput="onProjectionTargetInputChange('${escHtml(ta)}', '${escHtml(u)}', this.value, ${rowIdx})" class="w-20 border border-amber-300 rounded-lg px-2 py-1 text-center font-extrabold text-slate-900 bg-amber-50/70 focus:bg-white">
+            </td>
+            <td class="py-1.5 px-2.5 whitespace-nowrap">
+              <span class="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold text-[10px]">${escHtml(activeGel === 'TANPA_DISKON' ? 'Tarif Normal' : activeGel)}</span>
+              ${perStudentDiskon > 0 ? `<span class="text-[10px] text-amber-700 font-semibold ml-1">(Diskon -${formatRp(perStudentDiskon)}/siswa)</span>` : ''}
+            </td>
+            <td id="projSlotCell-${rowIdx}" class="py-1.5 px-2 text-center font-bold ${deltaSlots > 0 ? 'text-amber-700' : 'text-slate-400'}">${deltaSlots > 0 ? ('+' + deltaSlots) : '0'}</td>
+            <td id="projNettoCell-${rowIdx}" class="py-1.5 px-2.5 text-right font-extrabold ${estAddNetto > 0 ? 'text-emerald-800' : 'text-slate-400'} whitespace-nowrap">${estAddNetto > 0 ? ('+' + formatRp(estAddNetto)) : '-'}</td>
+          </tr>
+        `;
+      }).join('') : `<tr><td colspan="8" class="py-3 text-center text-slate-400">Belum ada unit sekolah terdaftar.</td></tr>`;
+
+      box.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="font-extrabold text-sm text-slate-900">Simulasi Proyeksi TA ${escHtml(ta)} (2 Versi Siswa Baru)</h3>
+            ${virtualBadge}
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" onclick="onGlobalProjModeChange('RIIL')" class="px-3 py-1.5 rounded-xl font-extrabold text-[11px] transition ${newStudentProjMode === 'RIIL' ? 'bg-emerald-700 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">1. Siswa Baru Riil (Lulus Obs.)</button>
+            <button type="button" onclick="onGlobalProjModeChange('TARGET')" class="px-3 py-1.5 rounded-xl font-extrabold text-[11px] transition ${newStudentProjMode === 'TARGET' ? 'bg-amber-500 text-emerald-950 shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">2. Target Siswa Baru</button>
+            <button id="btnSaveProjTargets" type="button" onclick="saveProjectionTargetsUI()" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px]">Simpan Target</button>
+          </div>
+        </div>
+
+        <div id="projSummaryCardsWrap" class="grid grid-cols-1 md:grid-cols-3 gap-2"></div>
+
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="w-full text-[11px] text-left">
+            <thead class="bg-slate-800 text-white text-[10px] uppercase">
+              <tr>
+                <th class="py-1.5 px-2.5">Unit Sekolah</th>
+                <th class="py-1.5 px-2 text-center">Siswa Lama (Virtual)</th>
+                <th class="py-1.5 px-2 text-center">Baru Riil (Lulus Obs.)</th>
+                <th class="py-1.5 px-2 text-center">Kuota SPMB</th>
+                <th class="py-1.5 px-2 text-center">Target Siswa Baru</th>
+                <th class="py-1.5 px-2.5">Diskon Periode Aktif (SPMB)</th>
+                <th class="py-1.5 px-2 text-center">Slot Tambahan</th>
+                <th class="py-1.5 px-2.5 text-right">+Estimasi Netto</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">${unitRowsHtml}</tbody>
+          </table>
+        </div>
+      `;
+      renderPotensiProjectionComparisonCards_(ta);
+    }
+
+    function renderPotensiUnitTabTablesOnly(ta) {
       const wrap = document.getElementById('potensiUnitTablesWrap');
+      const modeTag = newStudentProjMode === 'TARGET' ? ' &bull; Mode Target Siswa Baru' : ' &bull; Mode Siswa Baru Riil';
       if (wrap) {
         wrap.innerHTML =
           renderPotensiMatrixTableHtml(
-            '1. Tabel Potensi Penerimaan Kotor (Bruto 1 TA Full) per Unit & Skema',
+            `1. Tabel Potensi Penerimaan Kotor (Bruto 1 TA Full) per Unit & Skema${modeTag}`,
             'Tarif bruto 1 Tahun Ajaran penuh (SPP &times; 12 bln + biaya tahunan/awal) sebelum potongan diskon siswa.',
             'bg-slate-800 text-white', 'Bruto', 'text-slate-800 font-semibold', ta
           ) +
           renderPotensiMatrixTableHtml(
-            '2. Tabel Potensi Diskon Siswa (1 TA Full) per Unit & Skema',
-            'Total akumulasi potongan Gelombang Pendaftaran, Anak Guru/Karyawan (MK &amp; Harga Dasar Seragam), dan Yatim/Piatu.',
+            `2. Tabel Potensi Diskon Siswa (1 TA Full) per Unit & Skema${modeTag}`,
+            'Total akumulasi potongan Gelombang Pendaftaran (periode aktif), Anak Guru/Karyawan (MK &amp; Harga Dasar Seragam), dan Yatim/Piatu.',
             'bg-amber-700 text-white', 'Diskon', 'text-amber-700 font-semibold', ta
           ) +
           renderPotensiMatrixTableHtml(
-            '3. Tabel Potensi Penerimaan Bersih (Netto Setelah Diskon 1 TA Full) per Unit & Skema',
+            `3. Tabel Potensi Penerimaan Bersih (Netto Setelah Diskon 1 TA Full) per Unit & Skema${modeTag}`,
             'Hasil akhir Potensi Kotor dikurangi Potensi Diskon per Unit &amp; Skema (dasar pembagian Pagu &amp; PTT).',
             'bg-emerald-800 text-white', 'Netto', 'text-emerald-900 font-extrabold', ta
           ) +
           renderPosReconciliationTableHtml(ta);
       }
+    }
+
+    function renderPotensiUnitTab() {
+      const ta = getSelectedTA();
+      renderPotensiProjectionControlBox(ta);
+      renderPotensiUnitTabTablesOnly(ta);
 
       const extras = (angState.potensiLain || []).filter(p => p.Tahun_Ajaran === ta);
       const pageExtras = applyAngTablePagination('potensiLain', extras, { tbodyId: 'potensiLainTableBody', filterKey: `${ta}|${extras.length}`, rerender: renderPotensiUnitTab });
@@ -3217,7 +3504,7 @@
 
     function renderPaguLiveChecks() {
       const ta = getSelectedTA();
-      const buckets = (angState.posBuckets || []).filter(b => b.Tahun_Ajaran === ta);
+      const buckets = getEffectivePosBucketsForTA(ta);
 
       paguDraftRows.forEach((sc, idx) => {
         const matched = buckets.filter(b => b.Kode_Skema === String(sc.Kode_Skema || '').toUpperCase() && unitNameMatchesRule(b.Unit_Sekolah, sc.Unit_Sekolah));
@@ -3260,7 +3547,7 @@
       }
 
       const ta = getSelectedTA();
-      const buckets = (angState.posBuckets || []).filter(b => b.Tahun_Ajaran === ta);
+      const buckets = getEffectivePosBucketsForTA(ta);
       const entOpts = ['Yayasan', 'Management', 'Unit Sekolah', 'Koperasi'];
       const masterUnits = Array.from(new Set([...(angState.unitsList || []), ...paguDraftRows.map(r => String(r.Unit_Sekolah || '').trim()).filter(Boolean)]));
       const skemaOpts = getMasterSkemaOptionsForTA(ta);
@@ -4762,6 +5049,7 @@
       const st = angState.settings || {};
       document.getElementById('setPosSsId').value = st.POS_SPREADSHEET_ID || '';
       document.getElementById('setPosWebUrl').value = st.POS_WEB_APP_URL || '';
+      if (document.getElementById('setSpmbWebUrl')) document.getElementById('setSpmbWebUrl').value = st.SPMB_WEB_APP_URL || '';
       document.getElementById('setArkasSsId').value = st.ARKAS_SPREADSHEET_ID || '';
       document.getElementById('setArkasWebUrl').value = st.ARKAS_WEB_APP_URL || '';
       document.getElementById('setDefaultPtt').value = st.DEFAULT_PTT_PERSEN || '5';
@@ -5021,6 +5309,7 @@
         const payload = {
           POS_SPREADSHEET_ID: document.getElementById('setPosSsId').value.trim(),
           POS_WEB_APP_URL: document.getElementById('setPosWebUrl').value.trim(),
+          SPMB_WEB_APP_URL: document.getElementById('setSpmbWebUrl')?.value.trim() || '',
           ARKAS_SPREADSHEET_ID: document.getElementById('setArkasSsId').value.trim(),
           ARKAS_WEB_APP_URL: document.getElementById('setArkasWebUrl').value.trim(),
           DEFAULT_PTT_PERSEN: document.getElementById('setDefaultPtt').value.trim() || '5',
