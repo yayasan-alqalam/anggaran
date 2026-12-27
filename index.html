@@ -673,6 +673,19 @@
                 <label class="block font-bold text-slate-600 mb-1">Daftar Akun Kas / Bank Pencairan (Pisah dengan `|`)</label>
                 <input id="setBankList" type="text" class="w-full border border-slate-300 rounded-xl px-3 py-2">
               </div>
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <label class="font-bold text-slate-700 text-[11px]">Pilihan Dropdown Kategori Belanja RKAS (Dinamis)</label>
+                  <button type="button" onclick="resetRkasCategoriesDefaultUI(false)" class="text-[10px] font-bold text-emerald-700 hover:underline">Reset ke 7 Default</button>
+                </div>
+                <div id="setKategoriChips" class="flex flex-wrap gap-1.5"></div>
+                <div class="flex flex-wrap gap-1.5">
+                  <input id="setNewKategoriInput" type="text" onkeydown="if(event.key==='Enter'){event.preventDefault();addRkasCategoryFromSettingsUI();}" placeholder="Ketik kategori belanja baru lalu Tambah..." class="flex-1 min-w-[180px] border border-slate-300 rounded-xl px-2.5 py-1.5 bg-white text-xs">
+                  <button type="button" onclick="addRkasCategoryFromSettingsUI()" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[11px]">+ Tambah</button>
+                </div>
+                <input id="setKategoriBelanjaList" type="hidden">
+                <div class="text-[10px] text-slate-500">Klik tanda <strong>&times;</strong> pada chip untuk menghapus atau ikon pensil untuk mengganti nama, lalu klik <strong>Simpan Pengaturan</strong> di bawah.</div>
+              </div>
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div>
                   <label class="block font-bold text-slate-600 mb-1">Ketua Yayasan</label>
@@ -938,7 +951,10 @@
             <select id="rkasUnit" onchange="updateRkasTotalPreview()" class="w-full border rounded-xl px-2.5 py-2 bg-white font-semibold"></select>
           </div>
           <div>
-            <label class="block font-bold mb-1">Kategori Belanja</label>
+            <div class="flex items-center justify-between gap-1 mb-1">
+              <label class="block font-bold">Kategori Belanja</label>
+              <button type="button" onclick="openManageRkasCategoriesModal()" class="text-[10px] font-extrabold text-emerald-700 hover:text-emerald-900 hover:underline">⚙ Kelola Pilihan</button>
+            </div>
             <select id="rkasKategori" class="w-full border rounded-xl px-2.5 py-2 bg-white font-semibold">
               <option value="Operasional Sekolah">Operasional Sekolah</option>
               <option value="SDM & Honorarium">SDM &amp; Honorarium</option>
@@ -1325,6 +1341,33 @@
         <button type="button" onclick="window.print()" class="px-5 py-2 rounded-xl bg-emerald-700 text-white font-extrabold flex items-center gap-1.5">
           <i data-lucide="printer" class="w-4 h-4"></i><span>Cetak / Save PDF</span>
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL KELOLA KATEGORI BELANJA RKAS DINAMIS -->
+  <div id="rkasKategoriManageModal" class="hidden fixed inset-0 z-[60] bg-slate-900/60 flex items-center justify-center p-3">
+    <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden text-xs">
+      <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-center justify-between">
+        <div>
+          <h3 class="font-extrabold text-sm">Kelola Kategori Belanja RKAS</h3>
+          <p class="text-[11px] text-emerald-200">Tambah, ubah, atau hapus pilihan dropdown Kategori Belanja.</p>
+        </div>
+        <button type="button" onclick="closeModal('rkasKategoriManageModal')" class="text-emerald-200 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="p-5 space-y-3">
+        <div class="flex gap-1.5">
+          <input id="katModalNewInput" type="text" onkeydown="if(event.key==='Enter'){event.preventDefault();addRkasCategoryFromModalUI();}" placeholder="Nama kategori baru..." class="flex-1 border border-slate-300 rounded-xl px-3 py-2 font-semibold">
+          <button type="button" onclick="addRkasCategoryFromModalUI()" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold">+ Tambah</button>
+        </div>
+        <div id="katModalListBox" class="max-h-64 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-2xl"></div>
+        <div class="flex items-center justify-between text-[10.5px] pt-1">
+          <button type="button" onclick="resetRkasCategoriesDefaultUI(true)" class="text-slate-500 hover:text-emerald-800 font-bold hover:underline">Reset ke 7 Default</button>
+          <span class="text-slate-400">Otomatis tersimpan ke Pengaturan</span>
+        </div>
+      </div>
+      <div class="px-5 py-3 bg-slate-50 border-t flex justify-end gap-2">
+        <button type="button" onclick="closeModal('rkasKategoriManageModal')" class="px-4 py-2 rounded-xl border font-bold">Selesai</button>
       </div>
     </div>
   </div>
@@ -1881,6 +1924,64 @@
       badge.classList.toggle('hidden', cnt === 0);
     }
 
+    const DEFAULT_RKAS_CATEGORIES = [
+      'Operasional Sekolah',
+      'SDM & Honorarium',
+      'Pengembangan Mutu',
+      'Sarana & Pemeliharaan',
+      'Kegiatan Kesiswaan',
+      'Pembangunan & Aset',
+      'Pengadaan Koperasi'
+    ];
+
+    function parseRkasCategoryPipeList(rawStr) {
+      const seen = new Set();
+      const out = [];
+      String(rawStr || '').split('|').map(x => x.trim()).filter(Boolean).forEach(k => {
+        const key = k.toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          out.push(k);
+        }
+      });
+      return out;
+    }
+
+    function getRkasCategoriesList() {
+      const parsed = parseRkasCategoryPipeList(angState.settings?.KATEGORI_BELANJA_LIST || '');
+      return parsed.length ? parsed : DEFAULT_RKAS_CATEGORIES.slice();
+    }
+
+    function populateRkasCategorySelectors(extraCategory) {
+      const baseList = getRkasCategoriesList();
+      const filterList = baseList.slice();
+      const seenFilter = new Set(filterList.map(x => x.toLowerCase()));
+      (angState.rkasItems || []).forEach(it => {
+        const k = String(it.Kategori_Belanja || '').trim();
+        if (k && !seenFilter.has(k.toLowerCase())) {
+          seenFilter.add(k.toLowerCase());
+          filterList.push(k);
+        }
+      });
+      const katFilterEl = document.getElementById('rkasKatFilter');
+      if (katFilterEl) {
+        const prev = katFilterEl.value || '';
+        katFilterEl.innerHTML = `<option value="">Semua Kategori Belanja</option>` +
+          filterList.map(k => `<option value="${escHtml(k)}">${escHtml(k)}</option>`).join('');
+        katFilterEl.value = (prev && filterList.includes(prev)) ? prev : '';
+      }
+
+      const modalList = baseList.slice();
+      const ex = String(extraCategory || '').trim();
+      if (ex && !modalList.some(k => k.toLowerCase() === ex.toLowerCase())) modalList.push(ex);
+      const modalSelEl = document.getElementById('rkasKategori');
+      if (modalSelEl) {
+        const prevModal = ex || modalSelEl.value || '';
+        modalSelEl.innerHTML = modalList.map(k => `<option value="${escHtml(k)}">${escHtml(k)}</option>`).join('');
+        modalSelEl.value = (prevModal && modalList.includes(prevModal)) ? prevModal : (modalList[0] || 'Operasional Sekolah');
+      }
+    }
+
     function populateGlobalSelectors() {
       const taSel = document.getElementById('globalTaFilter');
       const prevTa = taSel.value || angState.activeTA;
@@ -1893,6 +1994,7 @@
         const list = String(angState.settings?.BANK_LIST || 'BSI Yayasan Al Qalam | Kas Tunai Bendahara').split('|').map(x => x.trim()).filter(Boolean);
         keuAkun.innerHTML = list.map(b => `<option value="${escHtml(b)}">${escHtml(b)}</option>`).join('');
       }
+      populateRkasCategorySelectors();
     }
 
     function getSelectedTA() {
@@ -3883,7 +3985,10 @@
       document.getElementById('rkasId').value = hit ? hit.ID_RKAS : '';
       document.getElementById('rkasEntitas').value = hit ? hit.Entitas_Pengelola : (angState.user?.Entitas_Akses !== 'Semua Entitas' ? angState.user.Entitas_Akses : 'Unit Sekolah');
       onRkasEntitasModalChange(hit ? hit.Unit_Sekolah : '');
-      document.getElementById('rkasKategori').value = hit ? hit.Kategori_Belanja : 'Operasional Sekolah';
+      const defaultCat = getRkasCategoriesList()[0] || 'Operasional Sekolah';
+      const targetCat = hit ? (hit.Kategori_Belanja || defaultCat) : defaultCat;
+      populateRkasCategorySelectors(targetCat);
+      document.getElementById('rkasKategori').value = targetCat;
       document.getElementById('rkasKodePos').value = hit ? hit.Kode_Pos : '';
       document.getElementById('rkasNamaProgram').value = hit ? hit.Nama_Program : '';
       document.getElementById('rkasUraian').value = hit ? (hit.Uraian_Kegiatan || '') : '';
@@ -5055,6 +5160,10 @@
       document.getElementById('setDefaultPtt').value = st.DEFAULT_PTT_PERSEN || '5';
       document.getElementById('setNamaLembaga').value = st.NAMA_LEMBAGA || '';
       document.getElementById('setBankList').value = st.BANK_LIST || '';
+      if (document.getElementById('setKategoriBelanjaList')) {
+        document.getElementById('setKategoriBelanjaList').value = getRkasCategoriesList().join(' | ');
+        renderSettingsKategoriChips();
+      }
       document.getElementById('setKetuaYayasan').value = st.KETUA_YAYASAN || '';
       document.getElementById('setKetuaMgmt').value = st.KETUA_MANAGEMENT || '';
       document.getElementById('setKabagKeu').value = st.KABAG_KEUANGAN || '';
@@ -5315,6 +5424,7 @@
           DEFAULT_PTT_PERSEN: document.getElementById('setDefaultPtt').value.trim() || '5',
           NAMA_LEMBAGA: document.getElementById('setNamaLembaga').value.trim(),
           BANK_LIST: document.getElementById('setBankList').value.trim(),
+          KATEGORI_BELANJA_LIST: document.getElementById('setKategoriBelanjaList')?.value.trim() || getRkasCategoriesList().join(' | '),
           KETUA_YAYASAN: document.getElementById('setKetuaYayasan').value.trim(),
           KETUA_MANAGEMENT: document.getElementById('setKetuaMgmt').value.trim(),
           KABAG_KEUANGAN: document.getElementById('setKabagKeu').value.trim(),
@@ -5335,6 +5445,160 @@
         alert(err.message || err);
       } finally {
         btn.disabled = false;
+      }
+    }
+
+    function getDraftSettingsCategories() {
+      const inp = document.getElementById('setKategoriBelanjaList');
+      const raw = inp ? inp.value : '';
+      const parsed = parseRkasCategoryPipeList(raw);
+      return parsed.length ? parsed : getRkasCategoriesList();
+    }
+
+    function renderSettingsKategoriChips() {
+      const wrap = document.getElementById('setKategoriChips');
+      const inp = document.getElementById('setKategoriBelanjaList');
+      if (!wrap || !inp) return;
+      const list = parseRkasCategoryPipeList(inp.value);
+      wrap.innerHTML = list.map((k, idx) => `
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-emerald-200 text-emerald-950 font-bold text-[11px] shadow-xs">
+          <span>${escHtml(k)}</span>
+          <button type="button" onclick="editRkasCategoryInSettingsUI(${idx})" title="Ubah nama kategori" class="text-slate-400 hover:text-amber-700">&#9998;</button>
+          ${list.length > 1 ? `<button type="button" onclick="removeRkasCategoryInSettingsUI(${idx})" title="Hapus kategori" class="text-slate-400 hover:text-rose-600 font-extrabold">&times;</button>` : ''}
+        </span>
+      `).join('');
+    }
+
+    function addRkasCategoryFromSettingsUI() {
+      const txtInp = document.getElementById('setNewKategoriInput');
+      const val = String(txtInp?.value || '').trim().replace(/\|/g, '-');
+      if (!val) return;
+      const inp = document.getElementById('setKategoriBelanjaList');
+      const list = getDraftSettingsCategories();
+      if (list.some(x => x.toLowerCase() === val.toLowerCase())) {
+        alert(`Kategori "${val}" sudah ada.`);
+        return;
+      }
+      list.push(val);
+      if (inp) inp.value = list.join(' | ');
+      if (txtInp) txtInp.value = '';
+      renderSettingsKategoriChips();
+    }
+
+    function editRkasCategoryInSettingsUI(idx) {
+      const inp = document.getElementById('setKategoriBelanjaList');
+      const list = getDraftSettingsCategories();
+      const oldVal = list[idx];
+      if (!oldVal) return;
+      const nextVal = String(prompt('Ubah nama Kategori Belanja:', oldVal) || '').trim().replace(/\|/g, '-');
+      if (!nextVal || nextVal === oldVal) return;
+      if (list.some((x, i) => i !== idx && x.toLowerCase() === nextVal.toLowerCase())) {
+        alert(`Kategori "${nextVal}" sudah ada.`);
+        return;
+      }
+      list[idx] = nextVal;
+      if (inp) inp.value = list.join(' | ');
+      renderSettingsKategoriChips();
+    }
+
+    function removeRkasCategoryInSettingsUI(idx) {
+      const inp = document.getElementById('setKategoriBelanjaList');
+      const list = getDraftSettingsCategories();
+      if (list.length <= 1) { alert('Minimal harus ada 1 kategori belanja.'); return; }
+      list.splice(idx, 1);
+      if (inp) inp.value = list.join(' | ');
+      renderSettingsKategoriChips();
+    }
+
+    async function persistRkasCategoriesNow(nextList, selectVal) {
+      const cleanStr = (nextList && nextList.length ? nextList : DEFAULT_RKAS_CATEGORIES).join(' | ');
+      try {
+        const res = await callAngApi('updateAnggaranSettings', [{ KATEGORI_BELANJA_LIST: cleanStr }]);
+        angState.settings = res.settings || { ...(angState.settings || {}), KATEGORI_BELANJA_LIST: cleanStr };
+      } catch (err) {
+        angState.settings = { ...(angState.settings || {}), KATEGORI_BELANJA_LIST: cleanStr };
+        alert('Gagal menyimpan kategori ke server: ' + (err.message || err));
+      }
+      if (document.getElementById('setKategoriBelanjaList')) {
+        document.getElementById('setKategoriBelanjaList').value = cleanStr;
+        renderSettingsKategoriChips();
+      }
+      populateRkasCategorySelectors(selectVal);
+      if (selectVal && document.getElementById('rkasKategori')) {
+        document.getElementById('rkasKategori').value = selectVal;
+      }
+      renderRkasCategoriesManageModal();
+    }
+
+    function openManageRkasCategoriesModal() {
+      const txtInp = document.getElementById('katModalNewInput');
+      if (txtInp) txtInp.value = '';
+      renderRkasCategoriesManageModal();
+      openModal('rkasKategoriManageModal');
+      setTimeout(() => { try { document.getElementById('katModalNewInput')?.focus(); } catch (e) {} }, 60);
+    }
+
+    function renderRkasCategoriesManageModal() {
+      const box = document.getElementById('katModalListBox');
+      if (!box) return;
+      const list = getRkasCategoriesList();
+      box.innerHTML = list.map((k, idx) => `
+        <div class="px-3.5 py-2 flex items-center justify-between gap-2 bg-white hover:bg-slate-50">
+          <span class="font-bold text-slate-800">${idx + 1}. ${escHtml(k)}</span>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="editRkasCategoryFromModalUI(${idx})" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-[10px]">Edit</button>
+            ${list.length > 1 ? `<button type="button" onclick="removeRkasCategoryFromModalUI(${idx})" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]">Hapus</button>` : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function addRkasCategoryFromModalUI() {
+      const txtInp = document.getElementById('katModalNewInput');
+      const val = String(txtInp?.value || '').trim().replace(/\|/g, '-');
+      if (!val) return;
+      const list = getRkasCategoriesList();
+      if (list.some(x => x.toLowerCase() === val.toLowerCase())) {
+        alert(`Kategori "${val}" sudah ada.`);
+        return;
+      }
+      list.push(val);
+      if (txtInp) txtInp.value = '';
+      await persistRkasCategoriesNow(list, val);
+    }
+
+    async function editRkasCategoryFromModalUI(idx) {
+      const list = getRkasCategoriesList();
+      const oldVal = list[idx];
+      if (!oldVal) return;
+      const nextVal = String(prompt('Ubah nama Kategori Belanja:', oldVal) || '').trim().replace(/\|/g, '-');
+      if (!nextVal || nextVal === oldVal) return;
+      if (list.some((x, i) => i !== idx && x.toLowerCase() === nextVal.toLowerCase())) {
+        alert(`Kategori "${nextVal}" sudah ada.`);
+        return;
+      }
+      list[idx] = nextVal;
+      await persistRkasCategoriesNow(list, nextVal);
+    }
+
+    async function removeRkasCategoryFromModalUI(idx) {
+      const list = getRkasCategoriesList();
+      if (list.length <= 1) { alert('Minimal harus ada 1 kategori belanja.'); return; }
+      const target = list[idx];
+      if (!confirm(`Hapus pilihan kategori "${target}" dari dropdown?\n(Item RKAS lama yang sudah memakai kategori ini tidak akan terhapus.)`)) return;
+      list.splice(idx, 1);
+      const curSel = document.getElementById('rkasKategori')?.value;
+      await persistRkasCategoriesNow(list, curSel === target ? list[0] : curSel);
+    }
+
+    async function resetRkasCategoriesDefaultUI(saveImmediate) {
+      if (saveImmediate) {
+        if (!confirm('Reset daftar Kategori Belanja ke 7 pilihan standar?')) return;
+        await persistRkasCategoriesNow(DEFAULT_RKAS_CATEGORIES.slice(), DEFAULT_RKAS_CATEGORIES[0]);
+      } else {
+        const inp = document.getElementById('setKategoriBelanjaList');
+        if (inp) inp.value = DEFAULT_RKAS_CATEGORIES.join(' | ');
+        renderSettingsKategoriChips();
       }
     }
 
@@ -5394,6 +5658,33 @@
       try { callAngApi('ping', []).catch(() => {}); } catch (e) {}
     });
   </script>
+  <!-- MODAL KELOLA KATEGORI BELANJA RKAS DINAMIS -->
+  <div id="rkasKategoriManageModal" class="hidden fixed inset-0 z-[60] bg-slate-900/60 flex items-center justify-center p-3">
+    <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden text-xs">
+      <div class="bg-emerald-950 text-white px-5 py-3.5 flex items-center justify-between">
+        <div>
+          <h3 class="font-extrabold text-sm">Kelola Kategori Belanja RKAS</h3>
+          <p class="text-[11px] text-emerald-200">Tambah, ubah, atau hapus pilihan dropdown Kategori Belanja.</p>
+        </div>
+        <button type="button" onclick="closeModal('rkasKategoriManageModal')" class="text-emerald-200 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="p-5 space-y-3">
+        <div class="flex gap-1.5">
+          <input id="katModalNewInput" type="text" onkeydown="if(event.key==='Enter'){event.preventDefault();addRkasCategoryFromModalUI();}" placeholder="Nama kategori baru..." class="flex-1 border border-slate-300 rounded-xl px-3 py-2 font-semibold">
+          <button type="button" onclick="addRkasCategoryFromModalUI()" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold">+ Tambah</button>
+        </div>
+        <div id="katModalListBox" class="max-h-64 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-2xl"></div>
+        <div class="flex items-center justify-between text-[10.5px] pt-1">
+          <button type="button" onclick="resetRkasCategoriesDefaultUI(true)" class="text-slate-500 hover:text-emerald-800 font-bold hover:underline">Reset ke 7 Default</button>
+          <span class="text-slate-400">Otomatis tersimpan ke Pengaturan</span>
+        </div>
+      </div>
+      <div class="px-5 py-3 bg-slate-50 border-t flex justify-end gap-2">
+        <button type="button" onclick="closeModal('rkasKategoriManageModal')" class="px-4 py-2 rounded-xl border font-bold">Selesai</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     (function () {
       function focusLoginUserField_() {
