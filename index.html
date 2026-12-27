@@ -2515,22 +2515,28 @@
       return out;
     }
 
-    function resolveRkasTimelineMonthsForForecast(rkas) {
+    function normalizeRkasTimelineTokens(tl) {
       const allKeys = ACADEMIC_MONTHS_UI.map(m => m.key);
-      const tlRaw = String(rkas.Timeline_Bulan || '').trim();
-      if (!tlRaw || tlRaw.toUpperCase() === 'SEMUA') return allKeys;
-      const tokens = tlRaw.split(',').map(x => x.trim()).filter(Boolean);
-      const resolved = [];
-      tokens.forEach(tok => {
+      const raw = String(tl === undefined || tl === null ? '' : tl).trim();
+      if (!raw || raw.toUpperCase() === 'SEMUA') return allKeys.slice();
+      const set = new Set();
+      raw.split(',').map(x => x.trim()).filter(Boolean).forEach(tok => {
         const up = tok.toUpperCase();
+        const padded = /^\d{1,2}$/.test(tok) ? tok.padStart(2, '0') : tok;
         const hit = ACADEMIC_MONTHS_UI.find(m =>
-          m.key === tok.padStart(2, '0') ||
+          m.key === padded ||
           m.short.toUpperCase() === up ||
           m.label.toUpperCase() === up
         );
-        if (hit && !resolved.includes(hit.key)) resolved.push(hit.key);
+        if (hit) set.add(hit.key);
       });
-      return resolved.length ? resolved : allKeys;
+      if (!set.size) return [];
+      return ACADEMIC_MONTHS_UI.map(m => m.key).filter(k => set.has(k));
+    }
+
+    function resolveRkasTimelineMonthsForForecast(rkas) {
+      const keys = normalizeRkasTimelineTokens(rkas.Timeline_Bulan);
+      return keys.length ? keys : ACADEMIC_MONTHS_UI.map(m => m.key);
     }
 
     function getUnitPttRateMapForTA(ta) {
@@ -3774,8 +3780,11 @@
     /* ================= VIEW 3: RKAS & PENGESAHAN ================= */
 
     function formatTimelineBadge(tl) {
-      if (!tl || tl === 'SEMUA') return 'Jul - Jun (12 Bln)';
-      const keys = String(tl).split(',').map(x => x.trim()).filter(Boolean);
+      const raw = String(tl === undefined || tl === null ? '' : tl).trim();
+      if (!raw || raw.toUpperCase() === 'SEMUA') return 'Jul - Jun (12 Bln)';
+      const keys = normalizeRkasTimelineTokens(raw);
+      if (keys.length === 12) return 'Jul - Jun (12 Bln)';
+      if (!keys.length) return raw;
       return keys.map(k => (ACADEMIC_MONTHS_UI.find(m => m.key === k)?.short || k)).join(', ');
     }
 
@@ -3998,10 +4007,7 @@
       document.getElementById('rkasCatatan').value = hit ? (hit.Catatan || '') : '';
 
       const monthlyMap = hit ? resolveRkasMonthlyMap(hit) : {};
-      const tlStr = hit ? String(hit.Timeline_Bulan || 'SEMUA') : 'SEMUA';
-      const activeSet = tlStr === 'SEMUA'
-        ? new Set(ACADEMIC_MONTHS_UI.map(m => m.key))
-        : new Set(tlStr.split(',').map(x => x.trim()));
+      const activeSet = hit ? new Set(normalizeRkasTimelineTokens(hit.Timeline_Bulan)) : new Set(ACADEMIC_MONTHS_UI.map(m => m.key));
 
       const grid = document.getElementById('rkasTimelineGrid');
       grid.innerHTML = ACADEMIC_MONTHS_UI.map(m => {
@@ -4623,7 +4629,8 @@
         return;
       }
       const tl = String(rkas.Timeline_Bulan || 'SEMUA').trim();
-      const match = tl === 'SEMUA' || tl.split(',').map(x => x.trim()).includes(bln);
+      const tlKeys = normalizeRkasTimelineTokens(tl);
+      const match = tl.toUpperCase() === 'SEMUA' || tlKeys.includes(String(bln || '').padStart(2, '0'));
       if (!match) {
         warn.innerText = `Perhatian: Bulan terpilih di luar jadwal timeline RKAS (${formatTimelineBadge(tl)}). Tetap dapat diajukan dengan catatan persetujuan Management.`;
         warn.classList.remove('hidden');
