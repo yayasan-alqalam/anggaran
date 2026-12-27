@@ -243,6 +243,7 @@
             <div id="dashGroup1SdmCard" class="space-y-2"></div>
             <div id="dashGroup2NonSdmCard" class="space-y-2"></div>
             <div id="dashGroup3EntitasCard" class="space-y-2"></div>
+            <div id="dashGroupsGrandTotalCard" class="space-y-2"></div>
             <div id="dashPosComponentPills" class="pt-2 border-t border-slate-100 space-y-1.5"></div>
           </div>
 
@@ -2446,15 +2447,30 @@
         ? 'px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800'
         : (hdr.Status_Siklus === 'Dibahas' ? 'px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800' : 'px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-100 text-slate-700');
 
+      const budgetColGroup = `
+        <colgroup>
+          <col style="width:12%">
+          <col style="width:16%">
+          <col style="width:12%">
+          <col style="width:12%">
+          <col style="width:12%">
+          <col style="width:12%">
+          <col style="width:12%">
+          <col style="width:12%">
+        </colgroup>
+      `;
+
       const renderBudgetGroupTable = (title, badgeText, badgeCls, rows, footerLabel) => {
         if (!rows.length) return '';
         const totPagu = rows.reduce((a, r) => a + r.pagu, 0);
-        const totPos = rows.reduce((a, r) => a + r.pos, 0);
         const totRkas = rows.reduce((a, r) => a + r.rkas, 0);
+        const totPos = rows.reduce((a, r) => a + r.pos, 0);
         const totCair = rows.reduce((a, r) => a + r.cair, 0);
-        const totSisaPagu = totPagu - totRkas;
-        const totPctPos = totPagu > 0 ? Math.round((totPos / totPagu) * 100) : 0;
+        const totDiffPagu = totPagu - totRkas;
+        const totDiffKas = totPos - totCair;
         const totPctRkas = totPagu > 0 ? Math.round((totRkas / totPagu) * 100) : (totRkas > 0 ? 100 : 0);
+        const totPctPos = totPagu > 0 ? Math.round((totPos / totPagu) * 100) : 0;
+        const totPctCair = totRkas > 0 ? Math.round((totCair / totRkas) * 100) : 0;
         return `
           <div class="rounded-2xl border border-slate-200 overflow-hidden">
             <div class="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
@@ -2462,45 +2478,52 @@
               <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${badgeCls}">${escHtml(badgeText)}</span>
             </div>
             <div class="overflow-x-auto">
-              <table class="w-full text-[11px] text-left">
+              <table class="w-full min-w-[980px] text-[11px] text-left table-fixed">
+                ${budgetColGroup}
                 <thead class="bg-slate-100/70 text-[10px] uppercase text-slate-600 border-b">
                   <tr>
-                    <th class="py-1.5 px-3">Unit / Entitas</th>
-                    <th class="py-1.5 px-3">Sumber POS</th>
-                    <th class="py-1.5 px-3 text-right">Pagu Efektif</th>
-                    <th class="py-1.5 px-3 text-right">Realisasi POS (% Masuk)</th>
-                    <th class="py-1.5 px-3 text-right">RKAS Disusun (% Pagu)</th>
-                    <th class="py-1.5 px-3 text-right">Surplus / Defisit Pagu</th>
-                    <th class="py-1.5 px-3 text-right">Pencairan</th>
+                    <th class="py-1.5 px-2.5">Unit / Entitas</th>
+                    <th class="py-1.5 px-2.5">Sumber POS</th>
+                    <th class="py-1.5 px-2.5 text-right">Pagu Efektif</th>
+                    <th class="py-1.5 px-2.5 text-right">RKAS / Anggaran Disusun</th>
+                    <th class="py-1.5 px-2.5 text-right">Surplus / Defisit Pagu</th>
+                    <th class="py-1.5 px-2.5 text-right">Realisasi Penerimaan POS</th>
+                    <th class="py-1.5 px-2.5 text-right">Realisasi Pencairan RKAS</th>
+                    <th class="py-1.5 px-2.5 text-right">Surplus / Defisit Penerimaan</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                   ${rows.map(r => {
-                    const diff = r.pagu - r.rkas;
-                    const def = diff < 0;
-                    const pctP = r.pagu > 0 ? Math.round((r.pos / r.pagu) * 100) : 0;
+                    const diffPagu = r.pagu - r.rkas;
+                    const defPagu = diffPagu < 0;
+                    const diffKas = r.pos - r.cair;
+                    const defKas = diffKas < 0;
                     const pctR = r.pagu > 0 ? Math.round((r.rkas / r.pagu) * 100) : (r.rkas > 0 ? 100 : 0);
+                    const pctP = r.pagu > 0 ? Math.round((r.pos / r.pagu) * 100) : 0;
+                    const pctC = r.rkas > 0 ? Math.round((r.cair / r.rkas) * 100) : 0;
                     return `
                       <tr class="hover:bg-slate-50">
-                        <td class="py-1.5 px-3 font-bold text-slate-900 whitespace-nowrap">${escHtml(r.name)}</td>
-                        <td class="py-1.5 px-3 text-slate-500 whitespace-nowrap">${escHtml(r.source)}</td>
-                        <td class="py-1.5 px-3 text-right font-bold text-emerald-950 whitespace-nowrap">${formatRp(r.pagu)}</td>
-                        <td class="py-1.5 px-3 text-right font-bold text-sky-800 whitespace-nowrap">${formatRp(r.pos)} <span class="text-[9.5px] text-slate-500">(${pctP}%)</span></td>
-                        <td class="py-1.5 px-3 text-right font-extrabold text-slate-900 whitespace-nowrap">${formatRp(r.rkas)} <span class="text-[9.5px] text-slate-500">(${pctR}%)</span></td>
-                        <td class="py-1.5 px-3 text-right font-extrabold whitespace-nowrap ${def ? 'text-rose-700' : 'text-emerald-700'}">${diff >= 0 ? '+' : ''}${formatRp(diff)}</td>
-                        <td class="py-1.5 px-3 text-right font-semibold text-slate-700 whitespace-nowrap">${formatRp(r.cair)}</td>
+                        <td class="py-1.5 px-2.5 font-bold text-slate-900 whitespace-nowrap truncate" title="${escHtml(r.name)}">${escHtml(r.name)}</td>
+                        <td class="py-1.5 px-2.5 text-slate-500 whitespace-nowrap truncate" title="${escHtml(r.source)}">${escHtml(r.source)}</td>
+                        <td class="py-1.5 px-2.5 text-right font-bold text-emerald-950 whitespace-nowrap">${formatRp(r.pagu)}</td>
+                        <td class="py-1.5 px-2.5 text-right font-extrabold text-slate-900 whitespace-nowrap">${formatRp(r.rkas)} <span class="text-[9.5px] text-slate-500">(${pctR}%)</span></td>
+                        <td class="py-1.5 px-2.5 text-right font-extrabold whitespace-nowrap ${defPagu ? 'text-rose-700' : 'text-emerald-700'}">${diffPagu >= 0 ? '+' : ''}${formatRp(diffPagu)}</td>
+                        <td class="py-1.5 px-2.5 text-right font-bold text-sky-800 whitespace-nowrap">${formatRp(r.pos)} <span class="text-[9.5px] text-slate-500">(${pctP}%)</span></td>
+                        <td class="py-1.5 px-2.5 text-right font-semibold text-slate-700 whitespace-nowrap">${formatRp(r.cair)} <span class="text-[9.5px] text-slate-400">(${pctC}%)</span></td>
+                        <td class="py-1.5 px-2.5 text-right font-extrabold whitespace-nowrap ${defKas ? 'text-rose-700' : 'text-emerald-700'}">${diffKas >= 0 ? '+' : ''}${formatRp(diffKas)}</td>
                       </tr>
                     `;
                   }).join('')}
                 </tbody>
                 <tfoot class="bg-emerald-950 text-white font-bold">
                   <tr>
-                    <td colspan="2" class="py-1.5 px-3 whitespace-nowrap">${escHtml(footerLabel)}</td>
-                    <td class="py-1.5 px-3 text-right whitespace-nowrap">${formatRp(totPagu)}</td>
-                    <td class="py-1.5 px-3 text-right text-sky-200 whitespace-nowrap">${formatRp(totPos)} (${totPctPos}%)</td>
-                    <td class="py-1.5 px-3 text-right text-amber-300 whitespace-nowrap">${formatRp(totRkas)} (${totPctRkas}%)</td>
-                    <td class="py-1.5 px-3 text-right ${totSisaPagu < 0 ? 'text-rose-300' : 'text-emerald-300'} whitespace-nowrap">${totSisaPagu >= 0 ? '+' : ''}${formatRp(totSisaPagu)}</td>
-                    <td class="py-1.5 px-3 text-right whitespace-nowrap">${formatRp(totCair)}</td>
+                    <td colspan="2" class="py-1.5 px-2.5 whitespace-nowrap">${escHtml(footerLabel)}</td>
+                    <td class="py-1.5 px-2.5 text-right whitespace-nowrap">${formatRp(totPagu)}</td>
+                    <td class="py-1.5 px-2.5 text-right text-amber-300 whitespace-nowrap">${formatRp(totRkas)} (${totPctRkas}%)</td>
+                    <td class="py-1.5 px-2.5 text-right ${totDiffPagu < 0 ? 'text-rose-300' : 'text-emerald-300'} whitespace-nowrap">${totDiffPagu >= 0 ? '+' : ''}${formatRp(totDiffPagu)}</td>
+                    <td class="py-1.5 px-2.5 text-right text-sky-200 whitespace-nowrap">${formatRp(totPos)} (${totPctPos}%)</td>
+                    <td class="py-1.5 px-2.5 text-right whitespace-nowrap">${formatRp(totCair)} (${totPctCair}%)</td>
+                    <td class="py-1.5 px-2.5 text-right ${totDiffKas < 0 ? 'text-rose-300' : 'text-emerald-300'} whitespace-nowrap">${totDiffKas >= 0 ? '+' : ''}${formatRp(totDiffKas)}</td>
                   </tr>
                 </tfoot>
               </table>
@@ -2515,13 +2538,17 @@
         return e === 'yayasan' || e === 'management' || e === 'koperasi';
       });
 
+      const g1Rows = unitMgrs.map(m => ({ name: m.unit || m.key, source: 'SPP (100% Unit)', pagu: m.paguSpp || 0, pos: m.terbayarSpp || 0, rkas: m.rkasSdm || 0, cair: m.cairSdm || 0 }));
+      const g2Rows = unitMgrs.map(m => ({ name: m.unit || m.key, source: 'Kegiatan + Mutu (+ Sarpras Unit)', pagu: m.paguNonSpp || 0, pos: m.terbayarNonSpp || 0, rkas: m.rkasNonSdm || 0, cair: m.cairNonSdm || 0 }));
+      const g3Rows = entMgrs.map(m => ({ name: m.key, source: m.posRuleLabel || 'Sesuai Skema', pagu: m.pagu || 0, pos: m.realisasiTerima || 0, rkas: m.rkas || 0, cair: m.cair || 0 }));
+
       const g1El = document.getElementById('dashGroup1SdmCard');
       if (g1El) {
         g1El.innerHTML = renderBudgetGroupTable(
           '1. Anggaran SDM & Honorarium (Unit Sekolah)',
           'Sumber: Pagu & Realisasi POS SPP',
           'bg-sky-100 text-sky-900',
-          unitMgrs.map(m => ({ name: m.unit || m.key, source: 'SPP (100% Unit)', pagu: m.paguSpp || 0, pos: m.terbayarSpp || 0, rkas: m.rkasSdm || 0, cair: m.cairSdm || 0 })),
+          g1Rows,
           'TOTAL KELOMPOK 1 (SDM ← SPP)'
         );
       }
@@ -2532,7 +2559,7 @@
           '2. Anggaran Selain SDM & Honorarium (Unit Sekolah)',
           'Sumber: Kegiatan, Mutu & Sarpras Unit',
           'bg-amber-100 text-amber-900',
-          unitMgrs.map(m => ({ name: m.unit || m.key, source: 'Kegiatan + Mutu (+ Sarpras Unit)', pagu: m.paguNonSpp || 0, pos: m.terbayarNonSpp || 0, rkas: m.rkasNonSdm || 0, cair: m.cairNonSdm || 0 })),
+          g2Rows,
           'TOTAL KELOMPOK 2 (NON-SDM ← KEGIATAN & MUTU)'
         );
       }
@@ -2543,9 +2570,58 @@
           '3. Anggaran Yayasan, Management & Koperasi',
           'Sesuai Pagu, Realisasi POS & RKAS Entitas',
           'bg-emerald-100 text-emerald-900',
-          entMgrs.map(m => ({ name: m.key, source: m.posRuleLabel || 'Sesuai Skema', pagu: m.pagu || 0, pos: m.realisasiTerima || 0, rkas: m.rkas || 0, cair: m.cair || 0 })),
+          g3Rows,
           'TOTAL KELOMPOK 3 (YAYASAN, MGMT & KOPERASI)'
         );
+      }
+
+      const grandEl = document.getElementById('dashGroupsGrandTotalCard');
+      if (grandEl) {
+        const allGroupRows = g1Rows.concat(g2Rows, g3Rows);
+        if (!allGroupRows.length) {
+          grandEl.innerHTML = '';
+        } else {
+          const gtPagu = allGroupRows.reduce((a, r) => a + r.pagu, 0);
+          const gtRkas = allGroupRows.reduce((a, r) => a + r.rkas, 0);
+          const gtPos = allGroupRows.reduce((a, r) => a + r.pos, 0);
+          const gtCair = allGroupRows.reduce((a, r) => a + r.cair, 0);
+          const gtDiffPagu = gtPagu - gtRkas;
+          const gtDiffKas = gtPos - gtCair;
+          const gtPctRkas = gtPagu > 0 ? Math.round((gtRkas / gtPagu) * 100) : (gtRkas > 0 ? 100 : 0);
+          const gtPctPos = gtPagu > 0 ? Math.round((gtPos / gtPagu) * 100) : 0;
+          const gtPctCair = gtRkas > 0 ? Math.round((gtCair / gtRkas) * 100) : 0;
+          grandEl.innerHTML = `
+            <div class="rounded-2xl border-2 border-emerald-800 overflow-hidden shadow-sm">
+              <div class="overflow-x-auto">
+                <table class="w-full min-w-[980px] text-[11.5px] text-left table-fixed">
+                  ${budgetColGroup}
+                  <thead class="bg-emerald-900/95 text-emerald-100 text-[9.5px] uppercase border-b border-emerald-800">
+                    <tr>
+                      <th colspan="2" class="py-1.5 px-2.5 tracking-wide">Grand Total Gabungan (Kelompok 1 + 2 + 3)</th>
+                      <th class="py-1.5 px-2.5 text-right">Pagu Efektif</th>
+                      <th class="py-1.5 px-2.5 text-right">RKAS Disusun</th>
+                      <th class="py-1.5 px-2.5 text-right">Surplus / Defisit Pagu</th>
+                      <th class="py-1.5 px-2.5 text-right">Realisasi POS</th>
+                      <th class="py-1.5 px-2.5 text-right">Pencairan RKAS</th>
+                      <th class="py-1.5 px-2.5 text-right">Surplus / Defisit Penerimaan</th>
+                    </tr>
+                  </thead>
+                  <tbody class="bg-emerald-950 text-white font-extrabold">
+                    <tr>
+                      <td colspan="2" class="py-2.5 px-2.5 whitespace-nowrap">GRAND TOTAL ANGGARAN &amp; REALISASI</td>
+                      <td class="py-2.5 px-2.5 text-right whitespace-nowrap">${formatRp(gtPagu)}</td>
+                      <td class="py-2.5 px-2.5 text-right text-amber-300 whitespace-nowrap">${formatRp(gtRkas)} <span class="text-[9.5px] text-amber-200/80">(${gtPctRkas}%)</span></td>
+                      <td class="py-2.5 px-2.5 text-right ${gtDiffPagu < 0 ? 'text-rose-300' : 'text-emerald-300'} whitespace-nowrap">${gtDiffPagu >= 0 ? '+' : ''}${formatRp(gtDiffPagu)}</td>
+                      <td class="py-2.5 px-2.5 text-right text-sky-200 whitespace-nowrap">${formatRp(gtPos)} <span class="text-[9.5px] text-sky-200/80">(${gtPctPos}%)</span></td>
+                      <td class="py-2.5 px-2.5 text-right text-slate-100 whitespace-nowrap">${formatRp(gtCair)} <span class="text-[9.5px] text-slate-300/80">(${gtPctCair}%)</span></td>
+                      <td class="py-2.5 px-2.5 text-right ${gtDiffKas < 0 ? 'text-rose-300' : 'text-emerald-300'} whitespace-nowrap">${gtDiffKas >= 0 ? '+' : ''}${formatRp(gtDiffKas)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          `;
+        }
       }
 
       document.getElementById('dashEntitySummaryList').innerHTML = filteredManagers.length ? filteredManagers.map(m => {
