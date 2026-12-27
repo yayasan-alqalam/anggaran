@@ -6061,8 +6061,9 @@
     /* ================= DOKUMEN CETAK (PENGESAHAN RKAS & BUKTI SPD) ================= */
 
     function getYayasanLogoUrlUI() {
-      const u = String(angState.logoUrl || angState.settings?.LOGO_YAYASAN_URL || '').trim();
-      return u || 'logo.png';
+      const u = String(angState.settings?.LOGO_YAYASAN_URL || '').trim();
+      if (u && u !== 'logo.png' && !/logo_sit/i.test(u)) return u;
+      return 'logo.png';
     }
 
     function getResolvedPejabatUI() {
@@ -6086,7 +6087,7 @@
       return `
         <div class="border-b-2 border-slate-800 pb-3 space-y-2">
           <div class="flex items-center justify-center gap-3.5 text-left">
-            <img src="${escHtml(logoSrc)}" onerror="if(this.src.indexOf('logo.png')<0){this.src='logo.png';}else{this.style.display='none';}" alt="Logo Yayasan" class="w-16 h-16 object-contain shrink-0">
+            <img src="${escHtml(logoSrc)}" onerror="if(this.src.indexOf('yayasan-alqalam.github.io')<0){this.src='https://yayasan-alqalam.github.io/anggaran/logo.png';}else{this.style.display='none';}" alt="Logo Yayasan" class="w-16 h-16 object-contain shrink-0">
             <div class="text-center flex-1">
               <div class="font-extrabold text-base tracking-wide uppercase">${escHtml(st.NAMA_LEMBAGA || 'YAYASAN ISLAM AL QALAM AMANAH UMMAT')}</div>
               ${st.ALAMAT_LEMBAGA ? `<div class="text-[10.5px] text-slate-600">${escHtml(st.ALAMAT_LEMBAGA)}</div>` : ''}
