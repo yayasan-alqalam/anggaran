@@ -500,7 +500,7 @@
                 </button>
               </div>
             </div>
-            <div id="rkasPaguUsageBar" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1"></div>
+            <div id="rkasPaguUsageBar" class="space-y-3 pt-1"></div>
           </div>
 
           <!-- TABEL RKAS DETAIL -->
@@ -974,7 +974,7 @@
               <label class="block font-bold">Kategori Belanja</label>
               <button type="button" onclick="openManageRkasCategoriesModal()" class="text-[10px] font-extrabold text-emerald-700 hover:text-emerald-900 hover:underline">⚙ Kelola Pilihan</button>
             </div>
-            <select id="rkasKategori" class="w-full border rounded-xl px-2.5 py-2 bg-white font-semibold">
+            <select id="rkasKategori" onchange="updateRkasTotalPreview()" class="w-full border rounded-xl px-2.5 py-2 bg-white font-semibold">
               <option value="Operasional Sekolah">Operasional Sekolah</option>
               <option value="SDM & Honorarium">SDM &amp; Honorarium</option>
               <option value="Pengembangan Mutu">Pengembangan Mutu</option>
@@ -1326,7 +1326,7 @@
         <div class="grid grid-cols-2 gap-2">
           <div>
             <label class="block font-bold mb-1">Entitas Akses</label>
-            <select id="angUsrEntitas" class="w-full border rounded-xl px-2.5 py-2 bg-white">
+            <select id="angUsrEntitas" onchange="onAngUserModalScopeChange()" class="w-full border rounded-xl px-2.5 py-2 bg-white">
               <option value="Semua Entitas">Semua Entitas</option>
               <option value="Yayasan">Yayasan</option>
               <option value="Management">Management</option>
@@ -1336,8 +1336,19 @@
           </div>
           <div>
             <label class="block font-bold mb-1">Unit Akses</label>
-            <input id="angUsrUnit" type="text" value="Semua Unit" class="w-full border rounded-xl px-3 py-2">
+            <select id="angUsrUnit" class="w-full border rounded-xl px-2.5 py-2 bg-white">
+              <option value="Semua Unit">Semua Unit</option>
+            </select>
           </div>
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Akses Kelompok Pagu / Anggaran</label>
+          <select id="angUsrPaguAkses" class="w-full border rounded-xl px-2.5 py-2 bg-white font-semibold">
+            <option value="SEMUA">Semua Kelompok (SDM/SPP &amp; Non-SDM)</option>
+            <option value="NON_SDM">Hanya Unit Sekolah / Non-SDM (Tanpa Pagu SPP)</option>
+            <option value="SDM_SPP">Hanya Pagu SPP (SDM &amp; Honorarium)</option>
+          </select>
+          <p class="text-[10px] text-slate-500 mt-1">Pilih <strong>Hanya Unit Sekolah / Non-SDM</strong> agar Pagu SPP tidak muncul di akun unit, atau <strong>Hanya Pagu SPP</strong> untuk pengelola SDM &amp; Honor.</p>
         </div>
       </div>
       <div class="px-5 py-3 bg-slate-50 border-t flex justify-end gap-2">
@@ -1809,6 +1820,7 @@
       if (preloadedData && preloadedData.success) {
         Object.assign(angState, preloadedData);
         populateGlobalSelectors();
+        applyUserScopeToGlobalEntitasFilter_();
         updatePosBadge();
         updateSidebarPendingBadge();
         switchAngView('dashboard');
@@ -1990,9 +2002,19 @@
         katFilterEl.value = (prev && filterList.includes(prev)) ? prev : '';
       }
 
-      const modalList = baseList.slice();
+      const modalList = baseList.filter(k => {
+        const sc = getUserAccessScopeUI();
+        if (sc.paguScope === 'SDM_SPP') return isRkasSdmCategoryUI(k);
+        if (sc.paguScope === 'NON_SDM') return !isRkasSdmCategoryUI(k);
+        return true;
+      });
       const ex = String(extraCategory || '').trim();
-      if (ex && !modalList.some(k => k.toLowerCase() === ex.toLowerCase())) modalList.push(ex);
+      if (ex && !modalList.some(k => k.toLowerCase() === ex.toLowerCase())) {
+        const sc = getUserAccessScopeUI();
+        if (sc.paguScope === 'SEMUA' || (sc.paguScope === 'SDM_SPP' && isRkasSdmCategoryUI(ex)) || (sc.paguScope === 'NON_SDM' && !isRkasSdmCategoryUI(ex))) {
+          modalList.push(ex);
+        }
+      }
       const modalSelEl = document.getElementById('rkasKategori');
       if (modalSelEl) {
         const prevModal = ex || modalSelEl.value || '';
@@ -2000,6 +2022,130 @@
         modalSelEl.value = (prevModal && modalList.includes(prevModal)) ? prevModal : (modalList[0] || 'Operasional Sekolah');
       }
     }
+
+    function getUserAccessScopeUI() {
+      const u = angState.user || {};
+      const entRaw = String(u.Entitas_Akses || 'Semua Entitas').trim();
+      const unitRaw = String(u.Unit_Akses || 'Semua Unit').trim();
+      const paguRaw = String(u.Pagu_Akses || 'SEMUA').trim().toUpperCase();
+      const entitas = (entRaw && normAngText(entRaw) !== 'semua entitas') ? entRaw : '';
+      const unit = (unitRaw && normAngText(unitRaw) !== 'semua unit' && normAngText(unitRaw) !== 'semua') ? unitRaw : '';
+      const paguScope = (paguRaw === 'SDM_SPP' || paguRaw === 'NON_SDM') ? paguRaw : 'SEMUA';
+      const isRestricted = Boolean(entitas || unit || paguScope !== 'SEMUA');
+      return { entitas, unit, paguScope, isRestricted };
+    }
+
+    function getPaguAksesLabelUI(val) {
+      const up = String(val || 'SEMUA').trim().toUpperCase();
+      if (up === 'SDM_SPP') return 'Khusus Pagu SPP (SDM)';
+      if (up === 'NON_SDM') return 'Unit / Non-SDM (Tanpa SPP)';
+      return 'Semua Kelompok Pagu';
+    }
+
+    function isRkasSdmCategoryUI(kat) {
+      return normAngText(kat) === 'sdm & honorarium';
+    }
+
+    function userAllowsGroupUI(groupNo) {
+      const sc = getUserAccessScopeUI();
+      if (groupNo === 1) {
+        if (sc.paguScope === 'NON_SDM') return false;
+        if (sc.entitas && normAngText(sc.entitas) !== 'unit sekolah') return false;
+        return true;
+      }
+      if (groupNo === 2) {
+        if (sc.paguScope === 'SDM_SPP') return false;
+        if (sc.entitas && normAngText(sc.entitas) !== 'unit sekolah') return false;
+        return true;
+      }
+      if (groupNo === 3) {
+        if (sc.paguScope !== 'SEMUA') return false;
+        if (sc.entitas && normAngText(sc.entitas) === 'unit sekolah') return false;
+        return true;
+      }
+      return true;
+    }
+
+    function userAllowsManagerUI(m) {
+      if (!m) return false;
+      const sc = getUserAccessScopeUI();
+      if (sc.entitas && normAngText(m.entitas) !== normAngText(sc.entitas)) return false;
+      if (sc.paguScope !== 'SEMUA' && normAngText(m.entitas) !== 'unit sekolah') return false;
+      if (sc.unit && normAngText(m.entitas) === 'unit sekolah') {
+        const uNorm = normAngText(m.unit);
+        const allowNorm = normAngText(sc.unit);
+        if (uNorm && uNorm !== allowNorm && !uNorm.includes(allowNorm) && !allowNorm.includes(uNorm)) return false;
+      }
+      return true;
+    }
+
+    function userAllowsDetailRowUI(r) {
+      if (!r) return false;
+      const sc = getUserAccessScopeUI();
+      const entNorm = normAngText(r.Entitas_Pengelola);
+      if (sc.entitas && entNorm !== normAngText(sc.entitas)) return false;
+      if (sc.paguScope !== 'SEMUA' && entNorm !== 'unit sekolah') return false;
+      if (sc.unit && entNorm === 'unit sekolah' && !unitNameMatchesRule(sc.unit, r.Unit_Sekolah)) return false;
+      const kd = normalizeSkemaCodeUI(r.Kode_Skema);
+      if (sc.paguScope === 'SDM_SPP') return kd === 'SPP';
+      if (sc.paguScope === 'NON_SDM') return kd !== 'SPP';
+      return true;
+    }
+
+    function userAllowsRkasRowUI(r) {
+      if (!r) return false;
+      const sc = getUserAccessScopeUI();
+      const entNorm = normAngText(r.Entitas_Pengelola);
+      if (sc.entitas && entNorm !== normAngText(sc.entitas)) return false;
+      if (sc.paguScope !== 'SEMUA' && entNorm !== 'unit sekolah') return false;
+      if (sc.unit && entNorm === 'unit sekolah' && !unitNameMatchesRule(sc.unit, r.Unit_Sekolah)) return false;
+      if (sc.paguScope === 'SDM_SPP') return isRkasSdmCategoryUI(r.Kategori_Belanja);
+      if (sc.paguScope === 'NON_SDM') return !isRkasSdmCategoryUI(r.Kategori_Belanja);
+      return true;
+    }
+
+    function userAllowsDisbRowUI(d) {
+      if (!d) return false;
+      const sc = getUserAccessScopeUI();
+      const entNorm = normAngText(d.Entitas_Pengelola);
+      if (sc.entitas && entNorm !== normAngText(sc.entitas)) return false;
+      if (sc.paguScope !== 'SEMUA' && entNorm !== 'unit sekolah') return false;
+      if (sc.unit && entNorm === 'unit sekolah' && !unitNameMatchesRule(sc.unit, d.Unit_Sekolah)) return false;
+      if (sc.paguScope !== 'SEMUA') {
+        const linked = (angState.rkasItems || []).find(x => x.ID_RKAS === d.ID_RKAS);
+        if (!linked) return false;
+        const isSdm = isRkasSdmCategoryUI(linked.Kategori_Belanja);
+        if (sc.paguScope === 'SDM_SPP' && !isSdm) return false;
+        if (sc.paguScope === 'NON_SDM' && isSdm) return false;
+      }
+      return true;
+    }
+
+    function applyUserScopeToGlobalEntitasFilter_() {
+      const sel = document.getElementById('globalEntitasFilter');
+      if (!sel) return;
+      const sc = getUserAccessScopeUI();
+      const forcedEnt = sc.entitas || (sc.paguScope !== 'SEMUA' ? 'Unit Sekolah' : '');
+      const allOpts = [
+        { val: 'ALL', label: 'Semua Entitas' },
+        { val: 'Yayasan', label: 'Yayasan' },
+        { val: 'Management', label: 'Management' },
+        { val: 'Unit Sekolah', label: 'Unit Sekolah' },
+        { val: 'Koperasi', label: 'Koperasi' }
+      ];
+      if (forcedEnt) {
+        sel.innerHTML = `<option value="${escHtml(forcedEnt)}">${escHtml(forcedEnt)}</option>`;
+        sel.value = forcedEnt;
+        sel.disabled = true;
+      } else {
+        const prev = sel.value || 'ALL';
+        sel.innerHTML = allOpts.map(o => `<option value="${escHtml(o.val)}">${escHtml(o.label)}</option>`).join('');
+        sel.disabled = false;
+        sel.value = allOpts.some(o => o.val === prev) ? prev : 'ALL';
+      }
+    }
+
+    let activeRkasCardFilter = null;
 
     function populateGlobalSelectors() {
       const taSel = document.getElementById('globalTaFilter');
@@ -2013,6 +2159,7 @@
         const list = String(angState.settings?.BANK_LIST || 'BSI Yayasan Al Qalam | Kas Tunai Bendahara').split('|').map(x => x.trim()).filter(Boolean);
         keuAkun.innerHTML = list.map(b => `<option value="${escHtml(b)}">${escHtml(b)}</option>`).join('');
       }
+      applyUserScopeToGlobalEntitasFilter_();
       populateRkasCategorySelectors();
     }
 
@@ -2043,6 +2190,7 @@
     function onGlobalFilterChange() {
       const rPeng = document.getElementById('rkasPengelolaFilter');
       if (rPeng) rPeng.value = '';
+      activeRkasCardFilter = null;
       if (currentView === 'pagu') buildPaguDraftFromState();
       updateSidebarPendingBadge();
       renderCurrentView();
@@ -2053,8 +2201,9 @@
       if (taEl && angState.activeTA && Array.from(taEl.options).some(o => o.value === angState.activeTA)) {
         taEl.value = angState.activeTA;
       }
+      applyUserScopeToGlobalEntitasFilter_();
       const entEl = document.getElementById('globalEntitasFilter');
-      if (entEl) entEl.value = 'ALL';
+      if (entEl && !entEl.disabled) entEl.value = 'ALL';
 
       const pSearch = document.getElementById('penerimaanSearchInput');
       if (pSearch) pSearch.value = '';
@@ -2065,6 +2214,7 @@
       if (rPeng) rPeng.value = '';
       const rKat = document.getElementById('rkasKatFilter');
       if (rKat) rKat.value = '';
+      activeRkasCardFilter = null;
 
       const dSearch = document.getElementById('disbSearchInput');
       if (dSearch) dSearch.value = '';
@@ -2400,10 +2550,40 @@
       const ent = getSelectedEntitas();
       const comp = computePaguAllocationForTA(ta);
       const hdr = getBudgetHeaderForTA(ta);
-      const t = comp.totals;
+      const userScope = getUserAccessScopeUI();
 
-      const filteredRows = comp.detailRows.filter(r => matchesAngEntitas(r.Entitas_Pengelola, ent));
-      const filteredManagers = comp.byManager.filter(m => matchesAngEntitas(m.entitas, ent));
+      const filteredRows = comp.detailRows.filter(r => matchesAngEntitas(r.Entitas_Pengelola, ent) && userAllowsDetailRowUI(r));
+      const filteredManagers = comp.byManager.filter(m => matchesAngEntitas(m.entitas, ent) && userAllowsManagerUI(m));
+
+      const unitMgrs = filteredManagers.filter(m => normAngText(m.entitas) === 'unit sekolah');
+      const entMgrs = filteredManagers.filter(m => {
+        const e = normAngText(m.entitas);
+        return e === 'yayasan' || e === 'management' || e === 'koperasi';
+      });
+
+      const g1Rows = userAllowsGroupUI(1)
+        ? unitMgrs.map(m => ({ name: m.unit || m.key, source: 'SPP (100% Unit)', pagu: m.paguSpp || 0, pos: m.terbayarSpp || 0, rkas: m.rkasSdm || 0, cair: m.cairSdm || 0 }))
+        : [];
+      const g2Rows = userAllowsGroupUI(2)
+        ? unitMgrs.map(m => ({ name: m.unit || m.key, source: 'Kegiatan + Mutu (+ Sarpras Unit)', pagu: m.paguNonSpp || 0, pos: m.terbayarNonSpp || 0, rkas: m.rkasNonSdm || 0, cair: m.cairNonSdm || 0 }))
+        : [];
+      const g3Rows = userAllowsGroupUI(3)
+        ? entMgrs.map(m => ({ name: m.key, source: m.posRuleLabel || 'Sesuai Skema', pagu: m.pagu || 0, pos: m.realisasiTerima || 0, rkas: m.rkas || 0, cair: m.cair || 0 }))
+        : [];
+
+      const t = (!userScope.isRestricted && (!ent || normAngText(ent) === 'all'))
+        ? comp.totals
+        : {
+            bruto: filteredRows.reduce((a, r) => a + (r.Bruto || 0), 0),
+            diskon: filteredRows.reduce((a, r) => a + (r.Diskon || 0), 0),
+            netto: filteredRows.reduce((a, r) => a + (r.Netto || 0), 0),
+            ptt: filteredRows.reduce((a, r) => a + (r.PTT_Nominal || 0), 0),
+            paguEfektif: g1Rows.concat(g2Rows, g3Rows).reduce((a, r) => a + r.pagu, 0),
+            terbayarPos: g1Rows.concat(g2Rows, g3Rows).reduce((a, r) => a + r.pos, 0),
+            rkas: g1Rows.concat(g2Rows, g3Rows).reduce((a, r) => a + r.rkas, 0),
+            cair: g1Rows.concat(g2Rows, g3Rows).reduce((a, r) => a + r.cair, 0),
+            posNetto: filteredRows.reduce((a, r) => a + (r.Netto || 0), 0)
+          };
 
       const pctTerima = t.paguEfektif > 0 ? Math.round((t.terbayarPos / t.paguEfektif) * 100) : 0;
       const pctSerap = t.rkas > 0 ? Math.round((t.cair / t.rkas) * 100) : 0;
@@ -2532,16 +2712,6 @@
         `;
       };
 
-      const unitMgrs = filteredManagers.filter(m => normAngText(m.entitas) === 'unit sekolah');
-      const entMgrs = filteredManagers.filter(m => {
-        const e = normAngText(m.entitas);
-        return e === 'yayasan' || e === 'management' || e === 'koperasi';
-      });
-
-      const g1Rows = unitMgrs.map(m => ({ name: m.unit || m.key, source: 'SPP (100% Unit)', pagu: m.paguSpp || 0, pos: m.terbayarSpp || 0, rkas: m.rkasSdm || 0, cair: m.cairSdm || 0 }));
-      const g2Rows = unitMgrs.map(m => ({ name: m.unit || m.key, source: 'Kegiatan + Mutu (+ Sarpras Unit)', pagu: m.paguNonSpp || 0, pos: m.terbayarNonSpp || 0, rkas: m.rkasNonSdm || 0, cair: m.cairNonSdm || 0 }));
-      const g3Rows = entMgrs.map(m => ({ name: m.key, source: m.posRuleLabel || 'Sesuai Skema', pagu: m.pagu || 0, pos: m.realisasiTerima || 0, rkas: m.rkas || 0, cair: m.cair || 0 }));
-
       const g1El = document.getElementById('dashGroup1SdmCard');
       if (g1El) {
         g1El.innerHTML = renderBudgetGroupTable(
@@ -2625,20 +2795,25 @@
       }
 
       document.getElementById('dashEntitySummaryList').innerHTML = filteredManagers.length ? filteredManagers.map(m => {
-        const pctRkas = m.pagu > 0 ? Math.min(100, Math.round((m.rkas / m.pagu) * 100)) : (m.rkas > 0 ? 100 : 0);
-        const pctOut = m.rkas > 0 ? Math.min(100, Math.round((m.cair / m.rkas) * 100)) : 0;
-        const sisaPagu = m.pagu - m.rkas;
-        const over = m.rkas > m.pagu;
+        const isUnitMgr = normAngText(m.entitas) === 'unit sekolah';
+        const mPagu = (isUnitMgr && userScope.paguScope === 'SDM_SPP') ? (m.paguSpp || 0) : ((isUnitMgr && userScope.paguScope === 'NON_SDM') ? (m.paguNonSpp || 0) : (m.pagu || 0));
+        const mRkas = (isUnitMgr && userScope.paguScope === 'SDM_SPP') ? (m.rkasSdm || 0) : ((isUnitMgr && userScope.paguScope === 'NON_SDM') ? (m.rkasNonSdm || 0) : (m.rkas || 0));
+        const mCair = (isUnitMgr && userScope.paguScope === 'SDM_SPP') ? (m.cairSdm || 0) : ((isUnitMgr && userScope.paguScope === 'NON_SDM') ? (m.cairNonSdm || 0) : (m.cair || 0));
+        const scopeTag = (isUnitMgr && userScope.paguScope !== 'SEMUA') ? ` • ${getPaguAksesLabelUI(userScope.paguScope)}` : '';
+        const pctRkas = mPagu > 0 ? Math.min(100, Math.round((mRkas / mPagu) * 100)) : (mRkas > 0 ? 100 : 0);
+        const pctOut = mRkas > 0 ? Math.min(100, Math.round((mCair / mRkas) * 100)) : 0;
+        const sisaPagu = mPagu - mRkas;
+        const over = mRkas > mPagu;
         return `
           <div class="p-3 rounded-xl bg-slate-50 border ${over ? 'border-rose-300 bg-rose-50/50' : 'border-slate-200'} space-y-2">
             <div class="flex items-center justify-between font-bold">
-              <span class="text-slate-900">${escHtml(m.key)}</span>
-              <span class="text-emerald-900">Pagu: ${formatRp(m.pagu)}</span>
+              <span class="text-slate-900">${escHtml(m.key)}${escHtml(scopeTag)}</span>
+              <span class="text-emerald-900">Pagu: ${formatRp(mPagu)}</span>
             </div>
             <div class="space-y-0.5 text-[10px]">
               <div class="flex justify-between">
                 <span class="${over ? 'text-rose-700 font-bold' : 'text-slate-700'}">RKAS Disusun (${pctRkas}% dari Pagu):</span>
-                <strong class="${over ? 'text-rose-700' : 'text-slate-900'}">${formatRp(m.rkas)}</strong>
+                <strong class="${over ? 'text-rose-700' : 'text-slate-900'}">${formatRp(mRkas)}</strong>
               </div>
               <div class="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
                 <div class="h-full ${over ? 'bg-rose-600' : 'bg-sky-600'}" style="width:${pctRkas}%"></div>
@@ -2649,8 +2824,8 @@
             </div>
             <div class="space-y-0.5 text-[10px] pt-0.5 border-t border-slate-200/70">
               <div class="flex justify-between">
-                <span class="text-emerald-800">Pencairan (${pctOut}% dari RKAS): <strong>${formatRp(m.cair)}</strong></span>
-                <span class="text-slate-600">Sisa RKAS: <strong>${formatRp(m.rkas - m.cair)}</strong></span>
+                <span class="text-emerald-800">Pencairan (${pctOut}% dari RKAS): <strong>${formatRp(mCair)}</strong></span>
+                <span class="text-slate-600">Sisa RKAS: <strong>${formatRp(mRkas - mCair)}</strong></span>
               </div>
               <div class="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
                 <div class="h-full bg-emerald-600" style="width:${pctOut}%"></div>
@@ -2658,15 +2833,15 @@
             </div>
           </div>
         `;
-      }).join('') : `<div class="col-span-full py-6 text-center text-slate-400">Belum ada skema pagu untuk filter ini.</div>`;
+      }).join('') : `<div class="col-span-full py-6 text-center text-slate-400">Belum ada skema pagu untuk filter / hak akses ini.</div>`;
 
       // Render strip Arus Kas Riil & rincian POS per skema biaya
       const cfStrip = document.getElementById('dashPosCashflowStrip');
       const compPills = document.getElementById('dashPosComponentPills');
-      const showAllEnt = !ent || normAngText(ent) === 'all';
-      const scopePosNetto = showAllEnt ? (t.posNetto || 0) : filteredManagers.reduce((a, m) => a + (m.posRuleNetto || 0), 0);
-      const scopePosTerima = showAllEnt ? (t.terbayarPos || 0) : filteredManagers.reduce((a, m) => a + (m.posRuleTerbayar || 0), 0);
-      const scopeCair = showAllEnt ? (t.cair || 0) : filteredManagers.reduce((a, m) => a + (m.cair || 0), 0);
+      const showAllEnt = !userScope.isRestricted && (!ent || normAngText(ent) === 'all');
+      const scopePosNetto = showAllEnt ? (t.posNetto || 0) : filteredRows.reduce((a, r) => a + (r.Netto || 0), 0);
+      const scopePosTerima = showAllEnt ? (t.terbayarPos || 0) : g1Rows.concat(g2Rows, g3Rows).reduce((a, r) => a + (r.pos || 0), 0);
+      const scopeCair = showAllEnt ? (t.cair || 0) : g1Rows.concat(g2Rows, g3Rows).reduce((a, r) => a + (r.cair || 0), 0);
       const scopePiutang = Math.max(0, scopePosNetto - scopePosTerima);
       const scopeKasDiff = scopePosTerima - scopeCair;
       const scopePctTagih = scopePosNetto > 0 ? Math.round((scopePosTerima / scopePosNetto) * 100) : 0;
@@ -2696,7 +2871,15 @@
         `;
       }
       if (compPills) {
-        const comps = (comp.byComponent || []).filter(c => c.netto > 0 || c.terbayar > 0);
+        const allowedCodes = new Set(filteredRows.map(r => normalizeSkemaCodeUI(r.Kode_Skema)));
+        const comps = (comp.byComponent || []).filter(c => {
+          if (!(c.netto > 0 || c.terbayar > 0)) return false;
+          const ck = normalizeSkemaCodeUI(c.kode);
+          if (userScope.paguScope === 'SDM_SPP') return ck === 'SPP';
+          if (userScope.paguScope === 'NON_SDM') return ck !== 'SPP' && (allowedCodes.size === 0 || allowedCodes.has(ck));
+          if (userScope.isRestricted && allowedCodes.size > 0) return allowedCodes.has(ck);
+          return true;
+        });
         compPills.innerHTML = comps.length ? `
           <div class="text-[10px] font-extrabold uppercase text-slate-500">Rincian Realisasi POS per Skema Biaya (Total TA ${escHtml(ta)})</div>
           <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-[10.5px]">
@@ -2722,7 +2905,7 @@
       const q = String(document.getElementById('penerimaanSearchInput')?.value || '').trim().toLowerCase();
       const comp = computePaguAllocationForTA(ta);
       const t = comp.totals;
-      const filteredRows = comp.detailRows.filter(r => matchesAngEntitas(r.Entitas_Pengelola, ent)).filter(r => {
+      const filteredRows = comp.detailRows.filter(r => matchesAngEntitas(r.Entitas_Pengelola, ent) && userAllowsDetailRowUI(r)).filter(r => {
         if (!q) return true;
         return `${r.Entitas_Pengelola} ${r.Unit_Sekolah} ${r.Nama_Skema} ${r.Kode_Skema}`.toLowerCase().indexOf(q) >= 0;
       });
@@ -2754,7 +2937,7 @@
       const sumFinal = filteredRows.reduce((a, b) => a + b.Pagu_Final, 0);
       const sumTerima = filteredRows.reduce((a, b) => a + b.Terbayar_Alokasi, 0);
       const sumPct = sumFinal > 0 ? Math.round((sumTerima / sumFinal) * 100) : 0;
-      const showUnikSubRow = (!q && (!ent || normAngText(ent) === 'all') && sumNetto !== t.netto);
+      const showUnikSubRow = (!getUserAccessScopeUI().isRestricted && !q && (!ent || normAngText(ent) === 'all') && sumNetto !== t.netto);
       const unikPctMasuk = t.paguEfektif > 0 ? Math.round((t.terbayarPos / t.paguEfektif) * 100) : 0;
 
       document.getElementById('dashPaguTableFoot').innerHTML = `
@@ -3943,8 +4126,11 @@
       const entOpts = ['Yayasan', 'Management', 'Unit Sekolah', 'Koperasi'];
       const masterUnits = Array.from(new Set([...(angState.unitsList || []), ...paguDraftRows.map(r => String(r.Unit_Sekolah || '').trim()).filter(Boolean)]));
       const skemaOpts = getMasterSkemaOptionsForTA(ta);
+      const visibleDraftPairs = paguDraftRows
+        .map((sc, idx) => ({ sc, idx }))
+        .filter(({ sc }) => userAllowsDetailRowUI(sc));
 
-      document.getElementById('paguEditorTableBody').innerHTML = paguDraftRows.length ? paguDraftRows.map((sc, idx) => {
+      document.getElementById('paguEditorTableBody').innerHTML = visibleDraftPairs.length ? visibleDraftPairs.map(({ sc, idx }) => {
         const curKode = normalizeSkemaCodeUI(sc.Kode_Skema);
         const matched = buckets.filter(b => b.Kode_Skema === curKode && unitNameMatchesRule(b.Unit_Sekolah, sc.Unit_Sekolah));
         const netto = matched.reduce((a, b) => a + b.Netto, 0);
@@ -4119,10 +4305,27 @@
       return `${r.Volume} ${escHtml(r.Satuan)} &times; ${formatRp(r.Harga_Satuan)}`;
     }
 
-    function toggleRkasPengelolaCard(mgrKey) {
+    function toggleRkasPengelolaCard(groupCode, mgrKey, labelText) {
+      const nextGroup = String(groupCode || '');
+      if (activeRkasCardFilter && activeRkasCardFilter.group === nextGroup && activeRkasCardFilter.mgrKey === mgrKey) {
+        activeRkasCardFilter = null;
+      } else {
+        activeRkasCardFilter = { group: nextGroup, mgrKey, label: labelText || mgrKey };
+      }
       const sel = document.getElementById('rkasPengelolaFilter');
-      if (!sel) return;
-      sel.value = (sel.value === mgrKey) ? '' : mgrKey;
+      if (sel) sel.value = activeRkasCardFilter ? mgrKey : '';
+      renderRkasView();
+    }
+
+    function clearRkasCardGroupFilter() {
+      activeRkasCardFilter = null;
+      const sel = document.getElementById('rkasPengelolaFilter');
+      if (sel) sel.value = '';
+      renderRkasView();
+    }
+
+    function onRkasPengelolaDropdownChange() {
+      activeRkasCardFilter = null;
       renderRkasView();
     }
 
@@ -4148,10 +4351,16 @@
       document.getElementById('btnCycleDisahkan').classList.toggle('hidden', hdr.Status_Siklus === 'Disahkan');
       document.getElementById('btnCycleReopen').classList.toggle('hidden', hdr.Status_Siklus !== 'Disahkan');
 
-      const mgrList = comp.byManager.filter(m => matchesAngEntitas(m.entitas, ent));
+      const mgrList = comp.byManager.filter(m => matchesAngEntitas(m.entitas, ent) && userAllowsManagerUI(m));
       const pengSel = document.getElementById('rkasPengelolaFilter');
+      if (pengSel && !pengSel.getAttribute('data-card-wired')) {
+        pengSel.setAttribute('onchange', 'onRkasPengelolaDropdownChange()');
+        pengSel.setAttribute('data-card-wired', '1');
+      }
       const rkasForTaEnt = (angState.rkasItems || []).filter(r =>
-        normAngText(r.Tahun_Ajaran) === normAngText(ta) && matchesAngEntitas(r.Entitas_Pengelola, ent)
+        normAngText(r.Tahun_Ajaran) === normAngText(ta) &&
+        matchesAngEntitas(r.Entitas_Pengelola, ent) &&
+        userAllowsRkasRowUI(r)
       );
       const pengKeysSet = new Set(mgrList.map(m => m.key));
       rkasForTaEnt.forEach(r => {
@@ -4167,54 +4376,105 @@
       }
       const activePengKey = pengSel?.value || '';
 
-      document.getElementById('rkasPaguUsageBar').innerHTML = mgrList.length ? mgrList.map(m => {
-        const sisaRaw = m.pagu - m.rkas;
-        const over = sisaRaw < 0;
-        const sisaSafe = Math.max(0, sisaRaw);
-        const sppVal = Number(m.paguSpp) || 0;
-        const sdmVal = Number(m.rkasSdm) || 0;
-        const hasSppSdm = normAngText(m.entitas) === 'unit sekolah' && (sppVal > 0 || sdmVal > 0);
-        const diffSdm = sppVal - sdmVal;
-        const sdmDeficit = diffSdm < 0;
-        const pctSdm = sppVal > 0 ? Math.round((sdmVal / sppVal) * 100) : (sdmVal > 0 ? 100 : 0);
-        const isActiveCard = activePengKey && activePengKey === m.key;
+      const renderRkasGroupCardHtml = (groupCode, title, badgeCls, paguVal, rkasVal, posVal, cairVal, mgrKey, filterLabel) => {
+        const diff = paguVal - rkasVal;
+        const over = diff < 0;
+        const pctRkas = paguVal > 0 ? Math.round((rkasVal / paguVal) * 100) : (rkasVal > 0 ? 100 : 0);
+        const pctPos = paguVal > 0 ? Math.round((posVal / paguVal) * 100) : 0;
+        const isActiveCard = Boolean(activeRkasCardFilter && activeRkasCardFilter.group === groupCode && activeRkasCardFilter.mgrKey === mgrKey);
         const cardCls = isActiveCard
-          ? 'ring-2 ring-emerald-700 border-emerald-600 bg-emerald-100/70'
-          : (over ? 'border-rose-300 bg-rose-50 hover:border-rose-400' : 'border-emerald-200 bg-emerald-50/50 hover:border-emerald-400');
+          ? 'ring-2 ring-emerald-700 border-emerald-600 bg-emerald-100/80 shadow-sm'
+          : (over ? 'border-rose-300 bg-rose-50 hover:border-rose-400' : 'border-emerald-200 bg-emerald-50/40 hover:border-emerald-400');
         return `
-          <div onclick="toggleRkasPengelolaCard('${escHtml(m.key)}')" title="Klik untuk filter tabel RKAS ${escHtml(m.key)}" class="cursor-pointer p-2.5 rounded-xl border transition ${cardCls}">
-            <div class="flex items-center justify-between gap-1">
-              <div class="font-extrabold text-slate-800 truncate">${escHtml(m.key)}</div>
-              ${isActiveCard ? '<span class="px-1.5 py-0.5 rounded bg-emerald-700 text-white text-[9px] font-bold shrink-0">Filter Aktif</span>' : ''}
+          <div onclick="toggleRkasPengelolaCard('${escHtml(groupCode)}', '${escHtml(mgrKey)}', '${escHtml(filterLabel)}')" title="Klik untuk memfilter tabel RKAS ${escHtml(filterLabel)}" class="cursor-pointer p-2.5 rounded-xl border transition ${cardCls}">
+            <div class="flex items-center justify-between gap-1.5">
+              <div class="font-extrabold text-slate-900 truncate">${escHtml(title)}</div>
+              <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold shrink-0 ${isActiveCard ? 'bg-emerald-700 text-white' : badgeCls}">${isActiveCard ? 'Filter Aktif' : escHtml(groupCode === 'K1' ? 'SDM ← SPP' : (groupCode === 'K2' ? 'Non-SDM ← Keg/Mutu' : 'Entitas'))}</span>
             </div>
-            <div class="flex flex-wrap justify-between gap-x-2 text-[10px] mt-1">
-              <span>Pagu: <strong>${formatRp(m.pagu)}</strong></span>
-              <span class="${over ? 'text-rose-700 font-extrabold' : 'text-slate-700 font-bold'}">RKAS: ${formatRp(m.rkas)}</span>
+            <div class="flex flex-wrap justify-between gap-x-2 text-[10px] mt-1.5">
+              <span>Pagu: <strong class="text-emerald-950">${formatRp(paguVal)}</strong></span>
+              <span class="${over ? 'text-rose-700 font-extrabold' : 'text-slate-700 font-bold'}">RKAS: ${formatRp(rkasVal)} (${pctRkas}%)</span>
             </div>
             <div class="flex justify-between text-[10px] mt-1 pt-1 border-t ${over ? 'border-rose-200 text-rose-700' : 'border-emerald-200/70 text-emerald-800'} font-extrabold">
-              <span>Sisa Pagu:</span>
-              <span>${formatRp(sisaSafe)}${over ? ' (Melebihi ' + formatRp(Math.abs(sisaRaw)) + '!)' : ''}</span>
+              <span>${over ? 'Defisit Pagu:' : 'Sisa Pagu:'}</span>
+              <span>${diff >= 0 ? '+' : ''}${formatRp(diff)}${over ? ' (Over!)' : ''}</span>
             </div>
-            ${hasSppSdm ? `
-              <div class="mt-1 pt-1 border-t border-slate-200/80 text-[10px] space-y-0.5">
-                <div class="flex flex-wrap justify-between gap-x-2 text-slate-600">
-                  <span>Pagu SPP: <strong>${formatRp(sppVal)}</strong></span>
-                  <span>SDM: <strong>${formatRp(sdmVal)}</strong></span>
-                </div>
-                <div class="flex justify-between font-extrabold ${sdmDeficit ? 'text-rose-700' : 'text-sky-800'}">
-                  <span>${sdmDeficit ? 'Defisit' : 'Surplus'} SPP&ndash;SDM (${pctSdm}%):</span>
-                  <span>${diffSdm >= 0 ? '+' : ''}${formatRp(diffSdm)}</span>
-                </div>
-              </div>
-            ` : ''}
+            <div class="flex flex-wrap justify-between gap-x-2 text-[9.5px] mt-1 pt-1 border-t border-slate-200/70 text-slate-600">
+              <span>POS Masuk: <strong class="text-sky-800">${formatRp(posVal)}</strong> (${pctPos}%)</span>
+              <span>Cair: <strong class="text-slate-800">${formatRp(cairVal)}</strong></span>
+            </div>
           </div>
         `;
-      }).join('') : `<div class="col-span-full py-3 text-center text-slate-400 text-[11px]">Belum ada skema pagu untuk entitas <strong>${escHtml(ent)}</strong>.</div>`;
+      };
+
+      const unitMgrs = mgrList.filter(m => normAngText(m.entitas) === 'unit sekolah');
+      const entMgrs = mgrList.filter(m => {
+        const e = normAngText(m.entitas);
+        return e === 'yayasan' || e === 'management' || e === 'koperasi';
+      });
+
+      const sections = [];
+      if (userAllowsGroupUI(1) && unitMgrs.length) {
+        sections.push(`
+          <div class="space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-1">
+              <div class="text-[10.5px] font-extrabold text-slate-800">1. Pagu SDM &amp; Honorarium (Unit Sekolah &larr; Sumber SPP)</div>
+              <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 text-[9.5px] font-bold">Validasi Ketat Pagu SPP</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              ${unitMgrs.map(m => renderRkasGroupCardHtml('K1', `${m.unit || m.key} • SDM (SPP)`, 'bg-sky-100 text-sky-900', m.paguSpp || 0, m.rkasSdm || 0, m.terbayarSpp || 0, m.cairSdm || 0, m.key, `${m.unit || m.key} (SDM ← SPP)`)).join('')}
+            </div>
+          </div>
+        `);
+      }
+      if (userAllowsGroupUI(2) && unitMgrs.length) {
+        sections.push(`
+          <div class="space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-1">
+              <div class="text-[10.5px] font-extrabold text-slate-800">2. Pagu Selain SDM &amp; Honorarium (Unit Sekolah &larr; Kegiatan, Mutu &amp; Sarpras)</div>
+              <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[9.5px] font-bold">Validasi Ketat Pagu Non-SPP</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              ${unitMgrs.map(m => renderRkasGroupCardHtml('K2', `${m.unit || m.key} • Non-SDM`, 'bg-amber-100 text-amber-900', m.paguNonSpp || 0, m.rkasNonSdm || 0, m.terbayarNonSpp || 0, m.cairNonSdm || 0, m.key, `${m.unit || m.key} (Non-SDM)`)).join('')}
+            </div>
+          </div>
+        `);
+      }
+      if (userAllowsGroupUI(3) && entMgrs.length) {
+        sections.push(`
+          <div class="space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-1">
+              <div class="text-[10.5px] font-extrabold text-slate-800">3. Pagu Yayasan, Management &amp; Koperasi</div>
+              <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[9.5px] font-bold">Sesuai Pagu Entitas</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              ${entMgrs.map(m => renderRkasGroupCardHtml('K3', m.key, 'bg-emerald-100 text-emerald-900', m.pagu || 0, m.rkas || 0, m.realisasiTerima || 0, m.cair || 0, m.key, m.key)).join('')}
+            </div>
+          </div>
+        `);
+      }
+
+      const activePill = activeRkasCardFilter ? `
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-emerald-900 text-white text-[10.5px]">
+          <span>Filter Card Aktif: <strong>${escHtml(activeRkasCardFilter.label)}</strong></span>
+          <button type="button" onclick="clearRkasCardGroupFilter()" class="px-2 py-0.5 rounded-lg bg-white/15 hover:bg-white/25 font-bold">Tampilkan Semua</button>
+        </div>
+      ` : '';
+
+      document.getElementById('rkasPaguUsageBar').innerHTML = sections.length
+        ? activePill + sections.join('')
+        : `<div class="py-3 text-center text-slate-400 text-[11px]">Belum ada skema pagu untuk filter / hak akses <strong>${escHtml(ent)}</strong>.</div>`;
 
       const q = String(document.getElementById('rkasSearchInput')?.value || '').trim().toLowerCase();
       const kat = document.getElementById('rkasKatFilter')?.value || '';
       const list = rkasForTaEnt.filter(r => {
-        if (activePengKey && getManagerKeyUI(r.Entitas_Pengelola, r.Unit_Sekolah) !== activePengKey) return false;
+        if (activeRkasCardFilter) {
+          if (getManagerKeyUI(r.Entitas_Pengelola, r.Unit_Sekolah) !== activeRkasCardFilter.mgrKey) return false;
+          if (activeRkasCardFilter.group === 'K1' && !isRkasSdmCategoryUI(r.Kategori_Belanja)) return false;
+          if (activeRkasCardFilter.group === 'K2' && isRkasSdmCategoryUI(r.Kategori_Belanja)) return false;
+        } else if (activePengKey && getManagerKeyUI(r.Entitas_Pengelola, r.Unit_Sekolah) !== activePengKey) {
+          return false;
+        }
         if (kat && normAngText(r.Kategori_Belanja) !== normAngText(kat)) return false;
         if (q) {
           const hay = `${r.Kode_Pos} ${r.Nama_Program} ${r.Uraian_Kegiatan} ${r.Entitas_Pengelola} ${r.Unit_Sekolah} ${r.Kategori_Belanja}`.toLowerCase();
@@ -4223,7 +4483,7 @@
         return true;
       });
 
-      const pageList = applyAngTablePagination('rkasAng', list, { tbodyId: 'rkasTableBody', filterKey: `${activePengKey}|${kat}|${q}|${list.length}`, rerender: renderRkasView });
+      const pageList = applyAngTablePagination('rkasAng', list, { tbodyId: 'rkasTableBody', filterKey: `${activeRkasCardFilter ? activeRkasCardFilter.group + ':' + activeRkasCardFilter.mgrKey : activePengKey}|${kat}|${q}|${list.length}`, rerender: renderRkasView });
       document.getElementById('rkasTableBody').innerHTML = pageList.length ? pageList.map(r => `
         <tr class="hover:bg-slate-50">
           <td class="py-2 px-3">
@@ -4274,11 +4534,25 @@
 
     function openRkasItemModal(idRkas) {
       const hit = idRkas ? (angState.rkasItems || []).find(r => r.ID_RKAS === idRkas) : null;
+      const sc = getUserAccessScopeUI();
       document.getElementById('rkasModalTitle').innerText = hit ? `Edit Item RKAS (${hit.Kode_Pos})` : 'Tambah Program Anggaran (RKAS)';
       document.getElementById('rkasId').value = hit ? hit.ID_RKAS : '';
-      document.getElementById('rkasEntitas').value = hit ? hit.Entitas_Pengelola : (angState.user?.Entitas_Akses !== 'Semua Entitas' ? angState.user.Entitas_Akses : 'Unit Sekolah');
+      const rkasEntEl = document.getElementById('rkasEntitas');
+      const allModalEnts = ['Yayasan', 'Management', 'Unit Sekolah', 'Koperasi'];
+      const lockedEnt = sc.entitas || (sc.paguScope !== 'SEMUA' ? 'Unit Sekolah' : '');
+      if (rkasEntEl) {
+        rkasEntEl.innerHTML = (lockedEnt ? [lockedEnt] : allModalEnts)
+          .map(e => `<option value="${escHtml(e)}">${escHtml(e)}</option>`).join('');
+        rkasEntEl.value = hit ? hit.Entitas_Pengelola : (lockedEnt || 'Unit Sekolah');
+        rkasEntEl.disabled = Boolean(lockedEnt);
+      }
       onRkasEntitasModalChange(hit ? hit.Unit_Sekolah : '');
-      const defaultCat = getRkasCategoriesList()[0] || 'Operasional Sekolah';
+      const allowedCats = getRkasCategoriesList().filter(k => {
+        if (sc.paguScope === 'SDM_SPP') return isRkasSdmCategoryUI(k);
+        if (sc.paguScope === 'NON_SDM') return !isRkasSdmCategoryUI(k);
+        return true;
+      });
+      const defaultCat = allowedCats[0] || getRkasCategoriesList()[0] || 'Operasional Sekolah';
       const targetCat = hit ? (hit.Kategori_Belanja || defaultCat) : defaultCat;
       populateRkasCategorySelectors(targetCat);
       document.getElementById('rkasKategori').value = targetCat;
@@ -4317,12 +4591,18 @@
     function onRkasEntitasModalChange(selectedUnit) {
       const ent = document.getElementById('rkasEntitas').value;
       const sel = document.getElementById('rkasUnit');
+      const sc = getUserAccessScopeUI();
       if (ent === 'Unit Sekolah') {
-        const units = angState.unitsList && angState.unitsList.length ? angState.unitsList : ['SDIT Al Qalam', 'SMPIT Al Qalam'];
-        sel.innerHTML = units.map(u => `<option value="${escHtml(u)}">${escHtml(u)}</option>`).join('');
-        if (selectedUnit && units.includes(selectedUnit)) sel.value = selectedUnit;
+        const allUnits = angState.unitsList && angState.unitsList.length ? angState.unitsList : ['SDIT Al Qalam', 'SMPIT Al Qalam'];
+        const units = sc.unit ? allUnits.filter(u => unitNameMatchesRule(sc.unit, u)) : allUnits;
+        const unitListFinal = units.length ? units : allUnits;
+        sel.innerHTML = unitListFinal.map(u => `<option value="${escHtml(u)}">${escHtml(u)}</option>`).join('');
+        if (selectedUnit && unitListFinal.includes(selectedUnit)) sel.value = selectedUnit;
+        else if (sc.unit && unitListFinal.length) sel.value = unitListFinal[0];
+        sel.disabled = Boolean(sc.unit && unitListFinal.length === 1);
       } else {
         sel.innerHTML = `<option value="">(Tidak Spesifik Unit)</option>`;
+        sel.disabled = false;
       }
       updateRkasTotalPreview();
     }
@@ -4395,20 +4675,38 @@
       const comp = computePaguAllocationForTA(ta);
       const ent = document.getElementById('rkasEntitas')?.value || 'Unit Sekolah';
       const unit = ent === 'Unit Sekolah' ? (document.getElementById('rkasUnit')?.value || '') : '';
+      const kat = document.getElementById('rkasKategori')?.value || '';
       const editId = document.getElementById('rkasId')?.value || '';
       const mgrKey = (ent === 'Unit Sekolah' && unit) ? `Unit Sekolah • ${unit}` : ent;
       const mgr = comp.byManager.find(m => m.key === mgrKey);
-      const pagu = mgr ? mgr.pagu : 0;
+      const isUnit = normAngText(ent) === 'unit sekolah';
+      const isSdmKat = isRkasSdmCategoryUI(kat);
+      const groupCode = isUnit ? (isSdmKat ? 'SDM_SPP' : 'NON_SDM') : 'ENTITAS';
+      const groupLabel = isUnit
+        ? (isSdmKat ? `Kelompok SDM & Honor (Pagu SPP ${unit})` : `Kelompok Non-SDM (Kegiatan & Mutu ${unit})`)
+        : `Entitas ${ent}`;
+      const pagu = mgr
+        ? (groupCode === 'SDM_SPP' ? (mgr.paguSpp || 0) : (groupCode === 'NON_SDM' ? (mgr.paguNonSpp || 0) : (mgr.pagu || 0)))
+        : 0;
       const rkasLain = (angState.rkasItems || [])
         .filter(r =>
-          r.Tahun_Ajaran === ta &&
+          normAngText(r.Tahun_Ajaran) === normAngText(ta) &&
           r.ID_RKAS !== editId &&
-          r.Entitas_Pengelola === ent &&
-          (ent !== 'Unit Sekolah' || r.Unit_Sekolah === unit)
+          normAngText(r.Entitas_Pengelola) === normAngText(ent) &&
+          (!isUnit || normAngText(r.Unit_Sekolah) === normAngText(unit)) &&
+          (!isUnit || (isRkasSdmCategoryUI(r.Kategori_Belanja) === isSdmKat))
         )
         .reduce((a, b) => a + Number(b.Total_Anggaran || 0), 0);
+      const editItem = editId ? (angState.rkasItems || []).find(r => r.ID_RKAS === editId) : null;
+      const sameGroupAsEdit = Boolean(
+        editItem &&
+        normAngText(editItem.Entitas_Pengelola) === normAngText(ent) &&
+        (!isUnit || normAngText(editItem.Unit_Sekolah) === normAngText(unit)) &&
+        (!isUnit || isRkasSdmCategoryUI(editItem.Kategori_Belanja) === isSdmKat)
+      );
+      const prevEditTotal = sameGroupAsEdit ? Number(editItem.Total_Anggaran || 0) : 0;
       const sisaTersedia = Math.max(0, pagu - rkasLain);
-      return { mgrKey, pagu, rkasLain, sisaTersedia };
+      return { mgrKey, groupCode, groupLabel, pagu, rkasLain, sisaTersedia, prevEditTotal, sameGroupAsEdit };
     }
 
     function updateRkasTotalPreview() {
@@ -4427,7 +4725,8 @@
 
       const qInfo = getRkasPaguQuotaInfo();
       const sisaSetelah = qInfo.sisaTersedia - total;
-      const over = total > qInfo.sisaTersedia;
+      const isReducingOverEdit = Boolean(qInfo.sameGroupAsEdit && total < qInfo.prevEditTotal);
+      const over = total > qInfo.sisaTersedia && !isReducingOverEdit;
       const box = document.getElementById('rkasPaguQuotaBanner');
       if (box) {
         box.className = over
@@ -4435,12 +4734,14 @@
           : 'p-2.5 rounded-xl bg-white border border-slate-200 text-slate-700 text-[11px]';
         box.innerHTML = `
           <div class="flex flex-wrap justify-between gap-2">
-            <span>Pagu <strong>${escHtml(qInfo.mgrKey)}</strong>: <strong>${formatRp(qInfo.pagu)}</strong> | Terpakai Pos Lain: <strong>${formatRp(qInfo.rkasLain)}</strong></span>
-            <span>Sisa Pagu Tersedia: <strong class="${over ? 'text-rose-700' : 'text-emerald-800'}">${formatRp(qInfo.sisaTersedia)}</strong></span>
+            <span>Pagu <strong>${escHtml(qInfo.groupLabel)}</strong>: <strong>${formatRp(qInfo.pagu)}</strong> | Terpakai Pos Lain: <strong>${formatRp(qInfo.rkasLain)}</strong></span>
+            <span>Sisa Pagu Kelompok: <strong class="${over ? 'text-rose-700' : 'text-emerald-800'}">${formatRp(qInfo.sisaTersedia)}</strong></span>
           </div>
           ${over
-            ? `<div class="mt-1 font-extrabold text-rose-700">Melebihi Sisa Pagu sebesar ${formatRp(Math.abs(sisaSetelah))}! Sisa Pagu tidak boleh minus.</div>`
-            : `<div class="mt-0.5 text-[10px] text-emerald-700 font-semibold">Sisa Pagu setelah simpan item ini: ${formatRp(sisaSetelah)}</div>`}
+            ? `<div class="mt-1 font-extrabold text-rose-700">Melebihi Sisa Pagu kelompok ini sebesar ${formatRp(Math.abs(sisaSetelah))}! Tidak bisa menggunakan kuota kelompok lain.</div>`
+            : (total > qInfo.sisaTersedia && isReducingOverEdit
+              ? `<div class="mt-1 font-bold text-amber-700">Mode pengurangan item defisit (${formatRp(qInfo.prevEditTotal)} &rarr; ${formatRp(total)}). Diperbolehkan agar sisa pagu membaik.</div>`
+              : `<div class="mt-0.5 text-[10px] text-emerald-700 font-semibold">Sisa Pagu kelompok setelah simpan item ini: ${formatRp(sisaSetelah)}</div>`)}
         `;
       }
       const btn = document.getElementById('btnSaveRkasItem');
@@ -4466,8 +4767,9 @@
         return;
       }
       const qInfo = getRkasPaguQuotaInfo();
-      if (total > qInfo.sisaTersedia) {
-        alert(`Total anggaran (${formatRp(total)}) melebihi Sisa Pagu tersedia (${formatRp(qInfo.sisaTersedia)}) untuk ${qInfo.mgrKey}. Sisa Pagu tidak boleh minus!`);
+      const isReducingOverEdit = Boolean(qInfo.sameGroupAsEdit && total < qInfo.prevEditTotal);
+      if (total > qInfo.sisaTersedia && !isReducingOverEdit) {
+        alert(`Total anggaran (${formatRp(total)}) melebihi Sisa Pagu tersedia (${formatRp(qInfo.sisaTersedia)}) untuk ${qInfo.groupLabel}. Tidak bisa memakai kuota kelompok lain!`);
         return;
       }
 
@@ -4489,7 +4791,8 @@
           Satuan: document.getElementById('rkasSatuan').value.trim(),
           Harga_Satuan: parseAngRp(document.getElementById('rkasHarga').value),
           Catatan: document.getElementById('rkasCatatan').value.trim(),
-          Pagu_Pengelola: qInfo.pagu
+          Pagu_Pengelola: qInfo.pagu,
+          Pagu_Group: qInfo.groupCode
         }]);
         closeModal('rkasItemModal');
         await reloadAnggaranData(false, false);
@@ -4652,6 +4955,7 @@
       const list = (angState.disbursements || []).filter(d => {
         if (normAngText(d.Tahun_Ajaran) !== normAngText(ta)) return false;
         if (!matchesAngEntitas(d.Entitas_Pengelola, ent)) return false;
+        if (!userAllowsDisbRowUI(d)) return false;
         const st = String(d.Status_Pencairan || '').trim();
         if (disbTab !== 'ALL') {
           if (disbTab === 'WAIT_KABAG') {
@@ -4752,7 +5056,8 @@
       return (angState.rkasItems || []).filter(r =>
         r.Tahun_Ajaran === ta &&
         (hdr.Status_Siklus === 'Disahkan' || r.Status_Item === 'Disahkan') &&
-        (r.Total_Anggaran - r.Total_Dicairkan - r.Total_Diajukan) > 0
+        (r.Total_Anggaran - r.Total_Dicairkan - r.Total_Diajukan) > 0 &&
+        userAllowsRkasRowUI(r)
       );
     }
 
@@ -5151,7 +5456,7 @@
       const comp = computePaguAllocationForTA(ta);
 
       if (laporanTab === 'rev') {
-        const rows = comp.detailRows.filter(r => matchesAngEntitas(r.Entitas_Pengelola, ent));
+        const rows = comp.detailRows.filter(r => matchesAngEntitas(r.Entitas_Pengelola, ent) && userAllowsDetailRowUI(r));
         const totPagu = rows.reduce((a, b) => a + b.Pagu_Final, 0);
         const totReal = rows.reduce((a, b) => a + b.Terbayar_Alokasi, 0);
         const pctTot = totPagu > 0 ? Math.round((totReal / totPagu) * 100) : 0;
@@ -5200,8 +5505,19 @@
           </table>
         `;
       } else if (laporanTab === 'exp') {
-        const rkas = (angState.rkasItems || []).filter(r => normAngText(r.Tahun_Ajaran) === normAngText(ta) && matchesAngEntitas(r.Entitas_Pengelola, ent));
-        const mgrs = comp.byManager.filter(m => matchesAngEntitas(m.entitas, ent));
+        const userScope = getUserAccessScopeUI();
+        const rkas = (angState.rkasItems || []).filter(r => normAngText(r.Tahun_Ajaran) === normAngText(ta) && matchesAngEntitas(r.Entitas_Pengelola, ent) && userAllowsRkasRowUI(r));
+        const mgrsRaw = comp.byManager.filter(m => matchesAngEntitas(m.entitas, ent) && userAllowsManagerUI(m));
+        const mgrs = mgrsRaw.map(m => {
+          const isUnit = normAngText(m.entitas) === 'unit sekolah';
+          if (isUnit && userScope.paguScope === 'SDM_SPP') {
+            return { ...m, key: `${m.key} (SDM ← SPP)`, pagu: m.paguSpp || 0, rkas: m.rkasSdm || 0, cair: m.cairSdm || 0 };
+          }
+          if (isUnit && userScope.paguScope === 'NON_SDM') {
+            return { ...m, key: `${m.key} (Non-SDM)`, pagu: m.paguNonSpp || 0, rkas: m.rkasNonSdm || 0, cair: m.cairNonSdm || 0 };
+          }
+          return m;
+        });
         const disbByRkas = {};
         (angState.disbursements || []).filter(d => d.Tahun_Ajaran === ta && d.Status_Pencairan === 'Dicairkan').forEach(d => {
           disbByRkas[d.ID_RKAS] = (disbByRkas[d.ID_RKAS] || 0) + (d.Status_LPJ === 'Sudah LPJ' ? d.Nominal_LPJ : 0);
@@ -5270,7 +5586,7 @@
           </table>
         `;
       } else {
-        const disbs = (angState.disbursements || []).filter(d => normAngText(d.Tahun_Ajaran) === normAngText(ta) && d.Status_Pencairan === 'Dicairkan' && matchesAngEntitas(d.Entitas_Pengelola, ent));
+        const disbs = (angState.disbursements || []).filter(d => normAngText(d.Tahun_Ajaran) === normAngText(ta) && d.Status_Pencairan === 'Dicairkan' && matchesAngEntitas(d.Entitas_Pengelola, ent) && userAllowsDisbRowUI(d));
         pane.innerHTML = `
           <table class="w-full text-xs text-left">
             <thead class="bg-slate-50 text-[10px] uppercase text-slate-500 border-b">
@@ -5475,7 +5791,7 @@
       document.getElementById('angUsersTableBody').innerHTML = pageAngUsers.map(u => `
         <tr class="hover:bg-slate-50">
           <td class="py-2 px-2 font-bold">${escHtml(u.Username)}</td>
-          <td class="py-2 px-2">${escHtml(u.Nama_Lengkap)}<div class="text-[10px] text-slate-400">${escHtml(u.Entitas_Akses)} (${escHtml(u.Unit_Akses)})</div></td>
+          <td class="py-2 px-2">${escHtml(u.Nama_Lengkap)}<div class="text-[10px] text-slate-400">${escHtml(u.Entitas_Akses)} (${escHtml(u.Unit_Akses)}) &bull; <span class="text-emerald-700 font-semibold">${escHtml(getPaguAksesLabelUI(u.Pagu_Akses))}</span></div></td>
           <td class="py-2 px-2"><span class="px-1.5 py-0.5 rounded bg-slate-100 font-bold text-[10px]">${escHtml(u.Role)}</span></td>
           <td class="py-2 px-2 text-center">${escHtml(u.Status_Aktif)}</td>
           <td class="py-2 px-2 text-center whitespace-nowrap">
@@ -5893,6 +6209,33 @@
       }
     }
 
+    function populateAngUserUnitSelect_(selectedUnit) {
+      const ent = document.getElementById('angUsrEntitas')?.value || 'Semua Entitas';
+      const sel = document.getElementById('angUsrUnit');
+      if (!sel) return;
+      const units = (angState.unitsList && angState.unitsList.length) ? angState.unitsList : ['SDIT Al Qalam', 'SMPIT Al Qalam'];
+      const allowUnit = normAngText(ent) === 'unit sekolah' || normAngText(ent) === 'semua entitas';
+      const opts = ['Semua Unit'].concat(allowUnit ? units : []);
+      const cur = String(selectedUnit || 'Semua Unit').trim() || 'Semua Unit';
+      if (allowUnit && cur !== 'Semua Unit' && !opts.includes(cur)) opts.push(cur);
+      sel.innerHTML = opts.map(u => `<option value="${escHtml(u)}">${escHtml(u)}</option>`).join('');
+      sel.value = opts.includes(cur) ? cur : 'Semua Unit';
+      sel.disabled = !allowUnit;
+    }
+
+    function onAngUserModalScopeChange() {
+      const ent = document.getElementById('angUsrEntitas')?.value || 'Semua Entitas';
+      const paguEl = document.getElementById('angUsrPaguAkses');
+      populateAngUserUnitSelect_(document.getElementById('angUsrUnit')?.value);
+      if (paguEl) {
+        if (normAngText(ent) === 'unit sekolah' && paguEl.value === 'SEMUA') {
+          paguEl.value = 'NON_SDM';
+        } else if (normAngText(ent) === 'yayasan' || normAngText(ent) === 'management' || normAngText(ent) === 'koperasi') {
+          paguEl.value = 'SEMUA';
+        }
+      }
+    }
+
     function openAngUserModal(idUser) {
       const u = idUser ? (angState.users || []).find(x => x.ID_User === idUser) : null;
       document.getElementById('angUsrId').value = u ? u.ID_User : '';
@@ -5901,7 +6244,12 @@
       document.getElementById('angUsrPassword').value = '';
       document.getElementById('angUsrRole').value = u ? u.Role : 'USER_UNIT';
       document.getElementById('angUsrEntitas').value = u ? (u.Entitas_Akses || 'Unit Sekolah') : 'Unit Sekolah';
-      document.getElementById('angUsrUnit').value = u ? (u.Unit_Akses || 'Semua Unit') : 'Semua Unit';
+      populateAngUserUnitSelect_(u ? (u.Unit_Akses || 'Semua Unit') : 'Semua Unit');
+      const paguSel = document.getElementById('angUsrPaguAkses');
+      if (paguSel) {
+        const defPagu = u ? (String(u.Pagu_Akses || 'SEMUA').trim() || 'SEMUA') : 'NON_SDM';
+        paguSel.value = defPagu;
+      }
       document.getElementById('angUsrStatus').value = u ? u.Status_Aktif : 'Aktif';
       openModal('angUserModal');
     }
@@ -5916,7 +6264,8 @@
           Password: document.getElementById('angUsrPassword').value.trim(),
           Role: document.getElementById('angUsrRole').value,
           Entitas_Akses: document.getElementById('angUsrEntitas').value,
-          Unit_Akses: document.getElementById('angUsrUnit').value.trim(),
+          Unit_Akses: document.getElementById('angUsrUnit').value,
+          Pagu_Akses: document.getElementById('angUsrPaguAkses')?.value || 'SEMUA',
           Status_Aktif: document.getElementById('angUsrStatus').value
         }]);
         closeModal('angUserModal');
