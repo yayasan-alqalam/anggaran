@@ -223,37 +223,38 @@
         <!-- ================= VIEW 1: DASHBOARD & PAGU PENDAPATAN ================= -->
         <section id="view-dashboard" class="space-y-5">
           <div id="dashKpiGrid" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3"></div>
-          <div id="dashSppSdmCard"></div>
+
+          <!-- RINGKASAN TERSTRUKTUR 3 KELOMPOK SUMBER ANGGARAN VS RKAS & REALISASI POS -->
+          <div id="dashBudgetSourceGroupsSection" class="bg-white rounded-2xl border border-emerald-200 p-4 shadow-sm space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="font-extrabold text-sm text-slate-900 flex items-center gap-1.5">
+                  <i data-lucide="layers" class="w-4 h-4 text-emerald-700"></i>
+                  <span>Ringkasan Anggaran vs Sumber Dana (Pagu, Realisasi POS &amp; RKAS)</span>
+                </h3>
+                <p class="text-[10.5px] text-slate-500 mt-0.5">1. <strong>SDM &amp; Honor</strong> &larr; SPP &bull; 2. <strong>Selain SDM &amp; Honor</strong> &larr; Kegiatan, Mutu &amp; Sarpras &bull; 3. <strong>Yayasan, Management &amp; Koperasi</strong> sesuai Pagu &amp; RKAS</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <span id="dashCycleBadge" class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-100">Disusun</span>
+                <button type="button" onclick="openPaguWithTab('rekap')" class="px-3 py-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-bold text-[11px]">Lihat Tabel Pagu &amp; POS &rarr;</button>
+              </div>
+            </div>
+            <div id="dashPosCashflowStrip" class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs"></div>
+            <div id="dashGroup1SdmCard" class="space-y-2"></div>
+            <div id="dashGroup2NonSdmCard" class="space-y-2"></div>
+            <div id="dashGroup3EntitasCard" class="space-y-2"></div>
+            <div id="dashPosComponentPills" class="pt-2 border-t border-slate-100 space-y-1.5"></div>
+          </div>
 
           <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h3 class="font-extrabold text-sm text-slate-800 flex items-center gap-1.5">
                 <i data-lucide="building-2" class="w-4 h-4 text-emerald-700"></i>
-                <span>Ringkasan Per Pengelola: Pagu Efektif vs RKAS vs Pencairan</span>
+                <span>Ringkasan Per Pengelola (Total Gabungan): Pagu Efektif vs RKAS vs Pencairan</span>
               </h3>
-              <div class="flex items-center gap-2">
-                <span id="dashCycleBadge" class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-100">Disusun</span>
-                <button type="button" onclick="openPaguWithTab('rekap')" class="px-3 py-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-bold text-[11px]">Lihat Rincian Penerimaan &rarr;</button>
-              </div>
-            </div>
-            <div id="dashEntitySummaryList" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 text-xs"></div>
-          </div>
-
-          <!-- OPSI C: RINGKASAN REALISASI POS & ARUS KAS RIIL SESUAI SKEMA PENGELOLA -->
-          <div id="dashPosSummarySection" class="bg-white rounded-2xl border border-sky-200 p-4 shadow-sm space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 class="font-extrabold text-sm text-slate-800 flex items-center gap-1.5">
-                  <i data-lucide="wallet" class="w-4 h-4 text-sky-700"></i>
-                  <span>Realisasi Penerimaan POS vs Target Netto &amp; Arus Kas Riil (Sesuai Skema)</span>
-                </h3>
-                <p class="text-[10.5px] text-slate-500 mt-0.5">Yayasan &rarr; <strong>Pembangunan</strong> &bull; Koperasi &rarr; <strong>Seragam</strong> &bull; Management &amp; Unit Sekolah &rarr; <strong>Selain Pembangunan &amp; Seragam</strong></p>
-              </div>
               <button type="button" onclick="openPaguWithTab('potensi')" class="px-3 py-1 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 font-bold text-[11px]">Lihat Potensi Unit &rarr;</button>
             </div>
-            <div id="dashPosCashflowStrip" class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs"></div>
-            <div id="dashPosByRoleGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 text-xs"></div>
-            <div id="dashPosComponentPills" class="pt-2 border-t border-slate-100 space-y-1.5"></div>
+            <div id="dashEntitySummaryList" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 text-xs"></div>
           </div>
         </section>
 
@@ -2263,7 +2264,9 @@
         if (!byManagerMap[key]) {
           byManagerMap[key] = {
             key, entitas, unit: unit || '',
-            pagu: 0, paguSpp: 0, realisasiTerima: 0, bruto: 0, diskon: 0, netto: 0, ptt: 0, rkas: 0, rkasSdm: 0, cair: 0,
+            pagu: 0, paguSpp: 0, terbayarSpp: 0, paguNonSpp: 0, terbayarNonSpp: 0,
+            realisasiTerima: 0, bruto: 0, diskon: 0, netto: 0, ptt: 0,
+            rkas: 0, rkasSdm: 0, rkasNonSdm: 0, cair: 0, cairSdm: 0, cairNonSdm: 0,
             posRuleLabel: '', posRuleNetto: 0, posRulePagu: 0, posRuleTerbayar: 0, posRuleMatchedRows: 0
           };
         }
@@ -2272,17 +2275,23 @@
       const matchesManagerPosRule = (entitas, kodeSkema) => {
         const e = normAngText(entitas);
         const kd = normalizeSkemaCodeUI(kodeSkema);
-        if (e === 'koperasi') return { ok: kd === 'SERAGAM', label: 'Khusus Skema Seragam' };
-        if (e === 'yayasan') return { ok: kd === 'GEDUNG', label: 'Khusus Skema Pembangunan' };
-        return { ok: kd !== 'GEDUNG' && kd !== 'SERAGAM', label: 'Selain Pembangunan & Seragam' };
+        if (e === 'koperasi') return { ok: kd === 'SERAGAM', label: 'Skema Seragam' };
+        if (e === 'yayasan') return { ok: kd === 'GEDUNG', label: 'Skema Pembangunan' };
+        if (e === 'management') return { ok: kd !== 'GEDUNG' && kd !== 'SERAGAM', label: 'Sarana + Mutu + Kegiatan' };
+        return { ok: kd !== 'GEDUNG' && kd !== 'SERAGAM', label: 'SPP + Kegiatan + Mutu + Sarpras' };
       };
 
       detailRows.forEach(d => {
         const key = d.Unit_Sekolah ? `${d.Entitas_Pengelola} • ${d.Unit_Sekolah}` : d.Entitas_Pengelola;
         const m = ensureMgr(key, d.Entitas_Pengelola, d.Unit_Sekolah || '');
+        const kd = normalizeSkemaCodeUI(d.Kode_Skema);
         m.pagu += d.Pagu_Final;
-        if (normAngText(d.Kode_Skema) === 'spp' || /\bspp\b/i.test(String(d.Nama_Skema || ''))) {
+        if (kd === 'SPP') {
           m.paguSpp += d.Pagu_Final;
+          m.terbayarSpp += d.Terbayar_Alokasi;
+        } else if (kd === 'KEGIATAN' || kd === 'MUTU' || kd === 'SARANA') {
+          m.paguNonSpp += d.Pagu_Final;
+          m.terbayarNonSpp += d.Terbayar_Alokasi;
         }
         const netShare = Math.round(d.Netto * (d.Persen_Alokasi / 100));
         m.realisasiTerima += d.Terbayar_Alokasi;
@@ -2305,6 +2314,7 @@
         const m = ensureMgr(key, ex.Entitas_Pengelola, ex.Unit_Sekolah || '');
         const netEx = Math.max(0, ex.Nominal_Bruto - ex.Nominal_Potongan);
         m.pagu += ex.Nominal_Efektif;
+        if (normAngText(ex.Entitas_Pengelola) === 'unit sekolah') m.paguNonSpp += ex.Nominal_Efektif;
         m.bruto += ex.Nominal_Bruto;
         m.diskon += ex.Nominal_Potongan;
         m.netto += netEx;
@@ -2318,10 +2328,14 @@
         const m = ensureMgr(key, String(r.Entitas_Pengelola || '').trim(), String(r.Unit_Sekolah || '').trim());
         if (!m.posRuleLabel) m.posRuleLabel = matchesManagerPosRule(m.entitas, '').label;
         m.rkas += r.Total_Anggaran;
+        m.cair += r.Total_Dicairkan;
         if (normAngText(r.Kategori_Belanja) === 'sdm & honorarium') {
           m.rkasSdm += r.Total_Anggaran;
+          m.cairSdm += r.Total_Dicairkan;
+        } else {
+          m.rkasNonSdm += r.Total_Anggaran;
+          m.cairNonSdm += r.Total_Dicairkan;
         }
-        m.cair += r.Total_Dicairkan;
       });
 
       // Fallback langsung dari posBuckets bila Koperasi/Yayasan belum memiliki baris skema di DB_Skema_Pagu
@@ -2432,52 +2446,106 @@
         ? 'px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800'
         : (hdr.Status_Siklus === 'Dibahas' ? 'px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800' : 'px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-100 text-slate-700');
 
-      const sppCardEl = document.getElementById('dashSppSdmCard');
-      if (sppCardEl) {
-        const unitSppManagers = filteredManagers.filter(m => normAngText(m.entitas) === 'unit sekolah');
-        if (!unitSppManagers.length) {
-          sppCardEl.innerHTML = '';
-        } else {
-          const sppSum = unitSppManagers.reduce((a, m) => a + (m.paguSpp || 0), 0);
-          const sdmSum = unitSppManagers.reduce((a, m) => a + (m.rkasSdm || 0), 0);
-          const sppDiff = sppSum - sdmSum;
-          const sppDeficit = sppDiff < 0;
-          const sppRatio = sppSum > 0 ? Math.round((sdmSum / sppSum) * 100) : (sdmSum > 0 ? 100 : 0);
-          const unitPills = unitSppManagers
-            .filter(m => (m.paguSpp || 0) > 0 || (m.rkasSdm || 0) > 0)
-            .map(m => {
-              const d = (m.paguSpp || 0) - (m.rkasSdm || 0);
-              const r = m.paguSpp > 0 ? Math.round((m.rkasSdm / m.paguSpp) * 100) : 0;
-              const cls = d < 0 ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-emerald-50 border-emerald-200 text-emerald-900';
-              return `<span class="px-2.5 py-1 rounded-lg border ${cls} text-[10px] font-bold">${escHtml(m.unit || m.key)}: ${d >= 0 ? 'Surplus +' : 'Defisit '}${formatRp(d)} (${r}% SPP)</span>`;
-            }).join('');
-          sppCardEl.innerHTML = `
-            <div class="bg-white rounded-2xl border ${sppDeficit ? 'border-rose-300' : 'border-sky-200'} p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-              <div class="space-y-1">
-                <div class="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
-                  <i data-lucide="scale" class="w-4 h-4 ${sppDeficit ? 'text-rose-600' : 'text-sky-700'}"></i>
-                  <span>Kecukupan Pagu SPP vs Belanja SDM &amp; Honorarium (Unit Sekolah)</span>
-                </div>
-                <p class="text-[10.5px] text-slate-500">Membandingkan Pagu Efektif Skema Biaya <strong>SPP</strong> khusus <strong>Unit Sekolah</strong> terhadap RKAS kategori <strong>SDM &amp; Honorarium</strong> unit terkait.</p>
-                ${unitPills ? `<div class="flex flex-wrap gap-1.5 pt-1">${unitPills}</div>` : ''}
-              </div>
-              <div class="grid grid-cols-3 gap-2.5 text-xs shrink-0">
-                <div class="px-3 py-2 rounded-xl bg-sky-50 border border-sky-200">
-                  <div class="text-[10px] font-bold text-sky-800">Pagu Efektif SPP</div>
-                  <div class="text-sm font-extrabold text-sky-950 mt-0.5">${formatRp(sppSum)}</div>
-                </div>
-                <div class="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200">
-                  <div class="text-[10px] font-bold text-amber-800">RKAS SDM &amp; Honor (${sppRatio}%)</div>
-                  <div class="text-sm font-extrabold text-amber-950 mt-0.5">${formatRp(sdmSum)}</div>
-                </div>
-                <div class="px-3 py-2 rounded-xl ${sppDeficit ? 'bg-rose-50 border border-rose-300' : 'bg-emerald-50 border border-emerald-300'}">
-                  <div class="text-[10px] font-bold ${sppDeficit ? 'text-rose-700' : 'text-emerald-800'}">${sppDeficit ? 'Defisit SPP–SDM' : 'Surplus SPP–SDM'}</div>
-                  <div class="text-sm font-extrabold ${sppDeficit ? 'text-rose-700' : 'text-emerald-800'} mt-0.5">${sppDiff >= 0 ? '+' : ''}${formatRp(sppDiff)}</div>
-                </div>
-              </div>
+      const renderBudgetGroupTable = (title, badgeText, badgeCls, rows, footerLabel) => {
+        if (!rows.length) return '';
+        const totPagu = rows.reduce((a, r) => a + r.pagu, 0);
+        const totPos = rows.reduce((a, r) => a + r.pos, 0);
+        const totRkas = rows.reduce((a, r) => a + r.rkas, 0);
+        const totCair = rows.reduce((a, r) => a + r.cair, 0);
+        const totSisaPagu = totPagu - totRkas;
+        const totPctPos = totPagu > 0 ? Math.round((totPos / totPagu) * 100) : 0;
+        const totPctRkas = totPagu > 0 ? Math.round((totRkas / totPagu) * 100) : (totRkas > 0 ? 100 : 0);
+        return `
+          <div class="rounded-2xl border border-slate-200 overflow-hidden">
+            <div class="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div class="font-extrabold text-xs text-slate-900">${escHtml(title)}</div>
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${badgeCls}">${escHtml(badgeText)}</span>
             </div>
-          `;
-        }
+            <div class="overflow-x-auto">
+              <table class="w-full text-[11px] text-left">
+                <thead class="bg-slate-100/70 text-[10px] uppercase text-slate-600 border-b">
+                  <tr>
+                    <th class="py-1.5 px-3">Unit / Entitas</th>
+                    <th class="py-1.5 px-3">Sumber POS</th>
+                    <th class="py-1.5 px-3 text-right">Pagu Efektif</th>
+                    <th class="py-1.5 px-3 text-right">Realisasi POS (% Masuk)</th>
+                    <th class="py-1.5 px-3 text-right">RKAS Disusun (% Pagu)</th>
+                    <th class="py-1.5 px-3 text-right">Surplus / Defisit Pagu</th>
+                    <th class="py-1.5 px-3 text-right">Pencairan</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${rows.map(r => {
+                    const diff = r.pagu - r.rkas;
+                    const def = diff < 0;
+                    const pctP = r.pagu > 0 ? Math.round((r.pos / r.pagu) * 100) : 0;
+                    const pctR = r.pagu > 0 ? Math.round((r.rkas / r.pagu) * 100) : (r.rkas > 0 ? 100 : 0);
+                    return `
+                      <tr class="hover:bg-slate-50">
+                        <td class="py-1.5 px-3 font-bold text-slate-900 whitespace-nowrap">${escHtml(r.name)}</td>
+                        <td class="py-1.5 px-3 text-slate-500 whitespace-nowrap">${escHtml(r.source)}</td>
+                        <td class="py-1.5 px-3 text-right font-bold text-emerald-950 whitespace-nowrap">${formatRp(r.pagu)}</td>
+                        <td class="py-1.5 px-3 text-right font-bold text-sky-800 whitespace-nowrap">${formatRp(r.pos)} <span class="text-[9.5px] text-slate-500">(${pctP}%)</span></td>
+                        <td class="py-1.5 px-3 text-right font-extrabold text-slate-900 whitespace-nowrap">${formatRp(r.rkas)} <span class="text-[9.5px] text-slate-500">(${pctR}%)</span></td>
+                        <td class="py-1.5 px-3 text-right font-extrabold whitespace-nowrap ${def ? 'text-rose-700' : 'text-emerald-700'}">${diff >= 0 ? '+' : ''}${formatRp(diff)}</td>
+                        <td class="py-1.5 px-3 text-right font-semibold text-slate-700 whitespace-nowrap">${formatRp(r.cair)}</td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+                <tfoot class="bg-emerald-950 text-white font-bold">
+                  <tr>
+                    <td colspan="2" class="py-1.5 px-3 whitespace-nowrap">${escHtml(footerLabel)}</td>
+                    <td class="py-1.5 px-3 text-right whitespace-nowrap">${formatRp(totPagu)}</td>
+                    <td class="py-1.5 px-3 text-right text-sky-200 whitespace-nowrap">${formatRp(totPos)} (${totPctPos}%)</td>
+                    <td class="py-1.5 px-3 text-right text-amber-300 whitespace-nowrap">${formatRp(totRkas)} (${totPctRkas}%)</td>
+                    <td class="py-1.5 px-3 text-right ${totSisaPagu < 0 ? 'text-rose-300' : 'text-emerald-300'} whitespace-nowrap">${totSisaPagu >= 0 ? '+' : ''}${formatRp(totSisaPagu)}</td>
+                    <td class="py-1.5 px-3 text-right whitespace-nowrap">${formatRp(totCair)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        `;
+      };
+
+      const unitMgrs = filteredManagers.filter(m => normAngText(m.entitas) === 'unit sekolah');
+      const entMgrs = filteredManagers.filter(m => {
+        const e = normAngText(m.entitas);
+        return e === 'yayasan' || e === 'management' || e === 'koperasi';
+      });
+
+      const g1El = document.getElementById('dashGroup1SdmCard');
+      if (g1El) {
+        g1El.innerHTML = renderBudgetGroupTable(
+          '1. Anggaran SDM & Honorarium (Unit Sekolah)',
+          'Sumber: Pagu & Realisasi POS SPP',
+          'bg-sky-100 text-sky-900',
+          unitMgrs.map(m => ({ name: m.unit || m.key, source: 'SPP (100% Unit)', pagu: m.paguSpp || 0, pos: m.terbayarSpp || 0, rkas: m.rkasSdm || 0, cair: m.cairSdm || 0 })),
+          'TOTAL KELOMPOK 1 (SDM ← SPP)'
+        );
+      }
+
+      const g2El = document.getElementById('dashGroup2NonSdmCard');
+      if (g2El) {
+        g2El.innerHTML = renderBudgetGroupTable(
+          '2. Anggaran Selain SDM & Honorarium (Unit Sekolah)',
+          'Sumber: Kegiatan, Mutu & Sarpras Unit',
+          'bg-amber-100 text-amber-900',
+          unitMgrs.map(m => ({ name: m.unit || m.key, source: 'Kegiatan + Mutu (+ Sarpras Unit)', pagu: m.paguNonSpp || 0, pos: m.terbayarNonSpp || 0, rkas: m.rkasNonSdm || 0, cair: m.cairNonSdm || 0 })),
+          'TOTAL KELOMPOK 2 (NON-SDM ← KEGIATAN & MUTU)'
+        );
+      }
+
+      const g3El = document.getElementById('dashGroup3EntitasCard');
+      if (g3El) {
+        g3El.innerHTML = renderBudgetGroupTable(
+          '3. Anggaran Yayasan, Management & Koperasi',
+          'Sesuai Pagu, Realisasi POS & RKAS Entitas',
+          'bg-emerald-100 text-emerald-900',
+          entMgrs.map(m => ({ name: m.key, source: m.posRuleLabel || 'Sesuai Skema', pagu: m.pagu || 0, pos: m.realisasiTerima || 0, rkas: m.rkas || 0, cair: m.cair || 0 })),
+          'TOTAL KELOMPOK 3 (YAYASAN, MGMT & KOPERASI)'
+        );
       }
 
       document.getElementById('dashEntitySummaryList').innerHTML = filteredManagers.length ? filteredManagers.map(m => {
@@ -2516,9 +2584,8 @@
         `;
       }).join('') : `<div class="col-span-full py-6 text-center text-slate-400">Belum ada skema pagu untuk filter ini.</div>`;
 
-      // Render Opsi C: Realisasi Penerimaan POS vs Target Netto & Arus Kas Riil (Sesuai Skema Pengelola)
+      // Render strip Arus Kas Riil & rincian POS per skema biaya
       const cfStrip = document.getElementById('dashPosCashflowStrip');
-      const roleGrid = document.getElementById('dashPosByRoleGrid');
       const compPills = document.getElementById('dashPosComponentPills');
       const showAllEnt = !ent || normAngText(ent) === 'all';
       const scopePosNetto = showAllEnt ? (t.posNetto || 0) : filteredManagers.reduce((a, m) => a + (m.posRuleNetto || 0), 0);
@@ -2551,43 +2618,6 @@
             <div class="text-[10px] ${scopeKasDiff < 0 ? 'text-rose-700' : 'text-indigo-700'} mt-0.5">POS Masuk &minus; Pencairan (${formatRp(scopeCair)})</div>
           </div>
         `;
-      }
-      if (roleGrid) {
-        roleGrid.innerHTML = filteredManagers.length ? filteredManagers.map(m => {
-          const nettoPos = m.posRuleNetto || 0;
-          const terimaPos = m.posRuleTerbayar || 0;
-          const piutangPos = Math.max(0, nettoPos - terimaPos);
-          const pctPos = nettoPos > 0 ? Math.min(100, Math.round((terimaPos / nettoPos) * 100)) : 0;
-          const kasNet = terimaPos - (m.cair || 0);
-          const kasDef = kasNet < 0;
-          return `
-            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-              <div class="flex items-start justify-between gap-2">
-                <div>
-                  <div class="font-extrabold text-slate-900">${escHtml(m.key)}</div>
-                  <span class="inline-block mt-0.5 px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[9.5px] font-bold">${escHtml(m.posRuleLabel || 'Sesuai Skema')}</span>
-                </div>
-                <div class="text-right">
-                  <div class="text-[10px] text-slate-500">Netto POS</div>
-                  <div class="font-extrabold text-slate-900">${formatRp(nettoPos)}</div>
-                </div>
-              </div>
-              <div class="space-y-1 text-[10px]">
-                <div class="flex justify-between text-sky-900">
-                  <span>Realisasi Terima POS (${pctPos}%):</span>
-                  <strong>${formatRp(terimaPos)}</strong>
-                </div>
-                <div class="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
-                  <div class="h-full bg-sky-600" style="width:${pctPos}%"></div>
-                </div>
-                <div class="flex justify-between text-slate-600 pt-0.5">
-                  <span>Piutang Belum Tertagih: <strong class="text-amber-800">${formatRp(piutangPos)}</strong></span>
-                  <span class="${kasDef ? 'text-rose-700 font-bold' : 'text-emerald-800 font-bold'}">Kas vs Cair: ${kasNet >= 0 ? '+' : ''}${formatRp(kasNet)}</span>
-                </div>
-              </div>
-            </div>
-          `;
-        }).join('') : `<div class="col-span-full py-4 text-center text-slate-400">Belum ada data Realisasi POS untuk filter ini.</div>`;
       }
       if (compPills) {
         const comps = (comp.byComponent || []).filter(c => c.netto > 0 || c.terbayar > 0);
