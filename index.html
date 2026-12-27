@@ -570,7 +570,7 @@
               <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
                 <div>
                   <h3 class="font-extrabold text-sm text-slate-900">Pengajuan Pembahasan &amp; Pengesahan RKAS per Bagian</h3>
-                  <p class="text-[11px] text-slate-500 mt-0.5">Setiap bagian diajukan &amp; disahkan terpisah: Unit SDIT, Unit SMPIT, SDM &amp; Honorarium (oleh Kabag SDM &amp; Organisasi), Management, Yayasan, dan Koperasi. Approval online berjalan di <strong>HRIS Personal</strong> (Pembahasan: Direktur &rarr; Pengesahan: Direktur, Ketua I &amp; Ketum) disertai dokumen cetak untuk tanda tangan basah.</p>
+                  <p class="text-[11px] text-slate-500 mt-0.5">4 Paket Pengajuan: <strong>SDIT Al Qalam (Non-SDM)</strong>, <strong>SMPIT Al Qalam (Non-SDM)</strong>, <strong>Kantor Pusat (SDM &amp; Honor + Management + Yayasan)</strong> oleh Kepala Bagian SDM &amp; Organisasi, serta <strong>Koperasi</strong>. Approval online berjalan di <strong>HRIS Personal</strong> disertai dokumen cetak untuk tanda tangan basah.</p>
                 </div>
               </div>
               <div id="rkasBagianWorkflowGrid" class="grid grid-cols-1 lg:grid-cols-2 gap-3"></div>
@@ -1476,6 +1476,9 @@
     let angState = {
       user: null,
       anggaranSpreadsheetUrl: '',
+      logoUrl: 'logo.png',
+      hrisPejabat: {},
+      hrisPejabatSource: '',
       posConnected: false,
       posError: '',
       activeTA: '2026/2027',
@@ -4364,11 +4367,10 @@
       const ent = normAngText(row && row.Entitas_Pengelola);
       const unit = String((row && row.Unit_Sekolah) || '').trim();
       const unitLow = unit.toLowerCase();
-      if (ent === 'yayasan') return 'YAYASAN';
-      if (ent === 'management') return 'MANAGEMENT';
+      if (ent === 'yayasan' || ent === 'management') return 'PUSAT_YAYASAN';
       if (ent === 'koperasi') return 'KOPERASI';
       if (ent === 'unit sekolah') {
-        if (isRkasSdmCategoryUI(row && row.Kategori_Belanja)) return 'SDM_SPP';
+        if (isRkasSdmCategoryUI(row && row.Kategori_Belanja)) return 'PUSAT_YAYASAN';
         if (unitLow.indexOf('sdit') >= 0) return 'SDIT_NON_SDM';
         if (unitLow.indexOf('smpit') >= 0) return 'SMPIT_NON_SDM';
         const clean = unit.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '');
@@ -4409,22 +4411,18 @@
           pagu: smpitMgr.paguNonSpp || 0, rkas: smpitMgr.rkasNonSdm || 0, pos: smpitMgr.terbayarNonSpp || 0, cair: smpitMgr.cairNonSdm || 0
         },
         {
-          key: 'SDM_SPP', code: 'SDM', entitas: 'Unit Sekolah', unit: 'Semua Unit',
-          label: 'SDM & Honorarium (Pagu SPP)', sourceLabel: 'Pagu & Realisasi POS SPP (SDIT & SMPIT)',
+          key: 'PUSAT_YAYASAN', code: 'PUSAT', entitas: 'Kantor Pusat', matchEntitas: ['Unit Sekolah', 'Management', 'Yayasan'], unit: 'Pusat Yayasan',
+          label: 'Kantor Pusat (SDM & Honor, Management & Yayasan)', sourceLabel: 'Pagu SPP (SDM) + Management + Yayasan',
           signerTitle: 'Kepala Bagian SDM dan Organisasi', canSubmitHint: 'Kepala Bagian SDM & Organisasi / Management / Admin',
-          pagu: sdmPagu, rkas: sdmRkas, pos: sdmPos, cair: sdmCair
-        },
-        {
-          key: 'MANAGEMENT', code: 'MGMT', entitas: 'Management', unit: '',
-          label: 'Management Operasional Yayasan', sourceLabel: 'Sarana + Mutu + Kegiatan Management',
-          signerTitle: 'Pengguna Anggaran Management', canSubmitHint: 'Management / Admin Yayasan',
-          pagu: mgmtMgr.pagu || 0, rkas: mgmtMgr.rkas || 0, pos: mgmtMgr.realisasiTerima || 0, cair: mgmtMgr.cair || 0
-        },
-        {
-          key: 'YAYASAN', code: 'YYS', entitas: 'Yayasan', unit: '',
-          label: 'Yayasan (Pembangunan & Aset)', sourceLabel: 'Skema Pembangunan / Gedung',
-          signerTitle: 'Pengguna Anggaran Yayasan', canSubmitHint: 'Yayasan / Admin Yayasan',
-          pagu: yysMgr.pagu || 0, rkas: yysMgr.rkas || 0, pos: yysMgr.realisasiTerima || 0, cair: yysMgr.cair || 0
+          pagu: sdmPagu + (mgmtMgr.pagu || 0) + (yysMgr.pagu || 0),
+          rkas: sdmRkas + (mgmtMgr.rkas || 0) + (yysMgr.rkas || 0),
+          pos: sdmPos + (mgmtMgr.realisasiTerima || 0) + (yysMgr.realisasiTerima || 0),
+          cair: sdmCair + (mgmtMgr.cair || 0) + (yysMgr.cair || 0),
+          subGroups: [
+            { code: 'A', label: 'Grup A: SDM & Honorarium (Sumber: Pagu SPP)', pagu: sdmPagu, matchRow: r => normAngText(r.Entitas_Pengelola) === 'unit sekolah' && isRkasSdmCategoryUI(r.Kategori_Belanja) },
+            { code: 'B', label: 'Grup B: Management Operasional', pagu: mgmtMgr.pagu || 0, matchRow: r => normAngText(r.Entitas_Pengelola) === 'management' },
+            { code: 'C', label: 'Grup C: Yayasan (Pembangunan & Aset)', pagu: yysMgr.pagu || 0, matchRow: r => normAngText(r.Entitas_Pengelola) === 'yayasan' }
+          ]
         },
         {
           key: 'KOPERASI', code: 'KOP', entitas: 'Koperasi', unit: '',
@@ -4439,25 +4437,23 @@
     function userAllowsBagianUI(def) {
       if (!def) return false;
       const sc = getUserAccessScopeUI();
-      const role = String(angState.user?.Role || '').toUpperCase();
-      if (sc.paguScope === 'SDM_SPP') return def.key === 'SDM_SPP';
+      if (sc.paguScope === 'SDM_SPP') return def.key === 'PUSAT_YAYASAN';
       if (sc.paguScope === 'NON_SDM') {
-        if (def.entitas !== 'Unit Sekolah' || def.key === 'SDM_SPP') return false;
+        if (def.entitas !== 'Unit Sekolah') return false;
         if (sc.unit) return unitNameMatchesRule(sc.unit, def.unit);
         return true;
       }
       if (sc.entitas) {
-        if (normAngText(sc.entitas) === 'management') {
-          return def.key === 'MANAGEMENT' || def.key === 'SDM_SPP';
+        if (normAngText(sc.entitas) === 'management' || normAngText(sc.entitas) === 'yayasan') {
+          return def.key === 'PUSAT_YAYASAN';
         }
-        if (normAngText(def.entitas) === 'unit sekolah') {
+        if (normAngText(sc.entitas) === 'unit sekolah') {
           if (def.entitas !== 'Unit Sekolah') return false;
-          if (sc.unit && def.key !== 'SDM_SPP') return unitNameMatchesRule(sc.unit, def.unit);
+          if (sc.unit) return unitNameMatchesRule(sc.unit, def.unit);
           return true;
         }
         return normAngText(def.entitas) === normAngText(sc.entitas);
       }
-      if (role === 'MANAGEMENT' && sc.paguScope === 'SEMUA') return true;
       return true;
     }
 
@@ -4503,7 +4499,13 @@
       const grid = document.getElementById('rkasBagianWorkflowGrid');
       if (!grid) return;
       const allDefs = getAllBagianDefinitionsUI(ta, comp);
-      const defs = allDefs.filter(d => matchesAngEntitas(d.entitas, ent) && userAllowsBagianUI(d));
+      const matchesGlobalEntBagian_ = (d, selectedEnt) => {
+        const s = normAngText(selectedEnt);
+        if (!s || s === 'all') return true;
+        if (Array.isArray(d.matchEntitas)) return d.matchEntitas.some(x => normAngText(x) === s);
+        return matchesAngEntitas(d.entitas, selectedEnt);
+      };
+      const defs = allDefs.filter(d => matchesGlobalEntBagian_(d, ent) && userAllowsBagianUI(d));
       const allRkasTa = (angState.rkasItems || []).filter(r => normAngText(r.Tahun_Ajaran) === normAngText(ta));
       const role = String(angState.user?.Role || '').toUpperCase();
       const isAdminOrDir = role === 'ADMIN_YAYASAN' || role === 'MANAGEMENT';
@@ -4565,6 +4567,23 @@
                 <div class="font-extrabold ${over ? 'text-rose-700' : 'text-emerald-700'}">${diff >= 0 ? '+' : ''}${formatRp(diff)}</div>
               </div>
             </div>
+
+            ${Array.isArray(d.subGroups) ? `
+              <div class="rounded-xl bg-emerald-50/50 border border-emerald-200/80 p-2 space-y-1 text-[10px]">
+                <div class="font-extrabold text-emerald-950 uppercase text-[9.5px]">Rincian 3 Grup dalam 1 Dokumen Pusat:</div>
+                ${d.subGroups.map(sg => {
+                  const sgItems = itemsBag.filter(sg.matchRow);
+                  const sgTot = sgItems.reduce((a, b) => a + (Number(b.Total_Anggaran) || 0), 0);
+                  const sgDiff = (sg.pagu || 0) - sgTot;
+                  return `
+                    <div class="flex flex-wrap items-center justify-between gap-2 bg-white px-2 py-1 rounded-lg border border-slate-200/70">
+                      <span class="font-bold text-slate-800">${escHtml(sg.label)} (${sgItems.length} item)</span>
+                      <span>Pagu: <strong>${formatRp(sg.pagu)}</strong> &bull; RKAS: <strong class="${sgDiff < 0 ? 'text-rose-700' : 'text-emerald-800'}">${formatRp(sgTot)}</strong></span>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            ` : ''}
 
             ${rec.Catatan_Revisi ? `
               <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-[10.5px]">
@@ -6041,19 +6060,60 @@
 
     /* ================= DOKUMEN CETAK (PENGESAHAN RKAS & BUKTI SPD) ================= */
 
+    function getYayasanLogoUrlUI() {
+      const u = String(angState.logoUrl || angState.settings?.LOGO_YAYASAN_URL || '').trim();
+      return u || 'logo.png';
+    }
+
+    function getResolvedPejabatUI() {
+      const hp = angState.hrisPejabat || {};
+      const st = angState.settings || {};
+      return {
+        ketuaYayasan: String(hp.ketuaYayasan || st.KETUA_YAYASAN || 'Ketua Yayasan Islam Al Qalam').trim(),
+        sekretarisYayasan: String(hp.sekretarisYayasan || st.SEKRETARIS_YAYASAN || 'Sekretaris Yayasan Islam Al Qalam').trim(),
+        ketua1Yayasan: String(hp.ketua1Yayasan || '').trim(),
+        direkturEksekutif: String(hp.direkturEksekutif || st.KETUA_MANAGEMENT || 'Direktur Eksekutif').trim(),
+        kabagSdm: String(hp.kabagSdm || 'Kepala Bagian SDM & Organisasi').trim(),
+        kabagKeuangan: String(hp.kabagKeuangan || st.KABAG_KEUANGAN || 'Kepala Bagian Keuangan').trim(),
+        kepsekSdit: String(hp.kepsekSdit || '').trim(),
+        kepsekSmpit: String(hp.kepsekSmpit || '').trim()
+      };
+    }
+
+    function buildYayasanPrintHeaderHtml_(docTitle, subLine1, subLine2) {
+      const st = angState.settings || {};
+      const logoSrc = getYayasanLogoUrlUI();
+      return `
+        <div class="border-b-2 border-slate-800 pb-3 space-y-2">
+          <div class="flex items-center justify-center gap-3.5 text-left">
+            <img src="${escHtml(logoSrc)}" onerror="if(this.src.indexOf('logo.png')<0){this.src='logo.png';}else{this.style.display='none';}" alt="Logo Yayasan" class="w-16 h-16 object-contain shrink-0">
+            <div class="text-center flex-1">
+              <div class="font-extrabold text-base tracking-wide uppercase">${escHtml(st.NAMA_LEMBAGA || 'YAYASAN ISLAM AL QALAM AMANAH UMMAT')}</div>
+              ${st.ALAMAT_LEMBAGA ? `<div class="text-[10.5px] text-slate-600">${escHtml(st.ALAMAT_LEMBAGA)}</div>` : ''}
+            </div>
+            <div class="w-16 shrink-0 hidden sm:block"></div>
+          </div>
+          <div class="text-center pt-1.5 border-t border-slate-300 space-y-0.5">
+            <div class="font-extrabold text-sm uppercase">${escHtml(docTitle)}</div>
+            ${subLine1 ? `<div class="text-[11px] font-bold text-emerald-900">${subLine1}</div>` : ''}
+            ${subLine2 ? `<div class="text-[10.5px] text-slate-600">${subLine2}</div>` : ''}
+          </div>
+        </div>
+      `;
+    }
+
     function openPrintRkasApprovalDoc() {
       const ta = getSelectedTA();
       const hdr = getBudgetHeaderForTA(ta);
       const comp = computePaguAllocationForTA(ta);
-      const st = angState.settings || {};
+      const pjb = getResolvedPejabatUI();
       document.getElementById('printDocModalTitle').innerText = `Lembar Pengesahan RKAS TA ${ta}`;
       document.getElementById('printDocArea').innerHTML = `
-        <div class="text-center border-b-2 border-slate-800 pb-3 space-y-1">
-          <div class="font-extrabold text-base">${escHtml(st.NAMA_LEMBAGA || 'YAYASAN ISLAM AL QALAM AMANAH UMMAT')}</div>
-          <div class="text-[11px] text-slate-600">${escHtml(st.ALAMAT_LEMBAGA || '')}</div>
-          <div class="font-extrabold text-sm pt-1">LEMBAR PENGESAHAN RENCANA KEGIATAN &amp; ANGGARAN TAHUN AJARAN ${escHtml(ta)}</div>
-          <div class="text-[11px]">No. Dokumen: <strong>${escHtml(hdr.Nomor_Dokumen || '-')}</strong> &bull; Status: <strong>${escHtml(hdr.Status_Siklus || 'Disusun')}</strong></div>
-        </div>
+        ${buildYayasanPrintHeaderHtml_(
+          `LEMBAR PENGESAHAN RENCANA KEGIATAN & ANGGARAN TAHUN AJARAN ${ta}`,
+          '',
+          `No. Dokumen: <strong>${escHtml(hdr.Nomor_Dokumen || '-')}</strong> &bull; Status: <strong>${escHtml(hdr.Status_Siklus || 'Disusun')}</strong>`
+        )}
         <div class="grid grid-cols-2 gap-3 text-[11px]">
           <div class="p-3 rounded-xl border border-slate-300 space-y-1">
             <div class="font-extrabold border-b pb-1">RINGKASAN POTENSI PENDAPATAN</div>
@@ -6069,10 +6129,11 @@
             <div class="flex justify-between border-t pt-1 font-extrabold"><span>Total RKAS Disusun:</span><span>${formatRp(comp.totals.rkas)}</span></div>
           </div>
         </div>
-        <div class="grid grid-cols-3 gap-4 text-center text-[11px] pt-8">
-          <div><div>Dibuat Oleh,</div><div class="font-bold">Bagian Keuangan</div><div class="mt-14 font-bold underline">${escHtml(st.KABAG_KEUANGAN || 'Kabag Keuangan')}</div></div>
-          <div><div>Menyetujui,</div><div class="font-bold">Management Operasional</div><div class="mt-14 font-bold underline">${escHtml(st.KETUA_MANAGEMENT || 'Pimpinan Management')}</div></div>
-          <div><div>Mengesahkan,</div><div class="font-bold">Yayasan Islam Al Qalam</div><div class="mt-14 font-bold underline">${escHtml(st.KETUA_YAYASAN || 'Ketua Yayasan')}</div></div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center text-[11px] pt-8">
+          <div><div>Dibuat Oleh,</div><div class="font-bold">Bagian Keuangan</div><div class="mt-14 font-bold underline">${escHtml(pjb.kabagKeuangan)}</div></div>
+          <div><div>Diverifikasi Oleh,</div><div class="font-bold">Direktur Eksekutif</div><div class="mt-14 font-bold underline">${escHtml(pjb.direkturEksekutif)}</div></div>
+          <div><div>Mengesahkan,</div><div class="font-bold">Ketua Yayasan</div><div class="mt-14 font-bold underline">${escHtml(pjb.ketuaYayasan)}</div></div>
+          <div><div>Mengetahui / Setuju,</div><div class="font-bold">Sekretaris Yayasan</div><div class="mt-14 font-bold underline">${escHtml(pjb.sekretarisYayasan)}</div></div>
         </div>
       `;
       openModal('printDocModal');
@@ -6084,7 +6145,7 @@
       const def = getAllBagianDefinitionsUI(ta, comp).find(x => x.key === bagKey);
       if (!def) return;
       const rec = getBagianWorkflowRecordUI(ta, bagKey);
-      const st = angState.settings || {};
+      const pjb = getResolvedPejabatUI();
       const itemsBag = (angState.rkasItems || []).filter(r =>
         normAngText(r.Tahun_Ajaran) === normAngText(ta) &&
         getRkasBagianKeyUI(r) === bagKey
@@ -6093,32 +6154,79 @@
       const diff = (def.pagu || 0) - totalRkas;
       const isPengesahan = String(docKind || 'PENGESAHAN').toUpperCase() === 'PENGESAHAN';
       const noDok = rec.No_Dokumen || `PENG-RKAS/ALQ/${ta.replace(/\s+/g, '')}/${def.code}-001`;
-      const pengajuName = rec.Diajukan_Pengesahan_By || rec.Diajukan_Pembahasan_By || (def.key === 'SDM_SPP' ? 'Kepala Bagian SDM & Organisasi' : def.signerTitle);
-      const dirName = rec.Verif_Direktur_By || rec.Approved_Pembahasan_By || st.KETUA_MANAGEMENT || 'Direktur Eksekutif';
-      const ketuaName = rec.Approved_Ketua_Umum_By || st.KETUA_YAYASAN || 'Ketua Yayasan';
-      const sekName = st.SEKRETARIS_YAYASAN || 'Sekretaris Yayasan';
+      const defaultPengaju = def.key === 'PUSAT_YAYASAN'
+        ? pjb.kabagSdm
+        : (def.key === 'SDIT_NON_SDM' && pjb.kepsekSdit
+          ? pjb.kepsekSdit
+          : (def.key === 'SMPIT_NON_SDM' && pjb.kepsekSmpit
+            ? pjb.kepsekSmpit
+            : def.signerTitle));
+      const pengajuName = rec.Diajukan_Pengesahan_By || rec.Diajukan_Pembahasan_By || defaultPengaju;
+      const dirName = rec.Verif_Direktur_By || rec.Approved_Pembahasan_By || pjb.direkturEksekutif;
+      const ketuaName = rec.Approved_Ketua_Umum_By || pjb.ketuaYayasan;
+      const sekName = pjb.sekretarisYayasan;
 
       document.getElementById('printDocModalTitle').innerText = isPengesahan
         ? `Dokumen Pengesahan RKAS • ${def.label}`
         : `Lembar Pengajuan Pembahasan RKAS • ${def.label}`;
 
-      document.getElementById('printDocArea').innerHTML = `
-        <div class="text-center border-b-2 border-slate-800 pb-3 space-y-1">
-          <div class="font-extrabold text-base">${escHtml(st.NAMA_LEMBAGA || 'YAYASAN ISLAM AL QALAM AMANAH UMMAT')}</div>
-          <div class="text-[11px] text-slate-600">${escHtml(st.ALAMAT_LEMBAGA || '')}</div>
-          <div class="font-extrabold text-sm pt-1 uppercase">
-            ${isPengesahan ? 'LEMBAR PENGESAHAN RENCANA KEGIATAN & ANGGARAN (RKAS)' : 'LEMBAR PENGAJUAN PEMBAHASAN RENCANA KEGIATAN & ANGGARAN (RKAS)'}
-          </div>
-          <div class="text-[11px] font-bold text-emerald-900">${escHtml(def.label)} &bull; Tahun Ajaran ${escHtml(ta)}</div>
-          <div class="text-[10.5px] text-slate-600">No. Dokumen: <strong>${escHtml(noDok)}</strong> &bull; Status: <strong>${escHtml(rec.Status_Siklus || 'Disusun')}</strong></div>
-        </div>
+      const renderRkasPrintRowsHtml_ = (arr) => arr.length ? arr.map((it, idx) => `
+        <tr>
+          <td class="py-1.5 px-2 border border-slate-300 text-center align-top">${idx + 1}</td>
+          <td class="py-1.5 px-2 border border-slate-300 align-top">
+            <div class="font-mono font-bold text-slate-800">${escHtml(it.Kode_Pos || '-')}</div>
+            <div class="text-[9.5px] text-slate-500">${escHtml(it.Kategori_Belanja || '-')}</div>
+            ${it.Unit_Sekolah && normAngText(it.Entitas_Pengelola) === 'unit sekolah' ? `<div class="text-[9px] text-emerald-800 font-semibold">${escHtml(it.Unit_Sekolah)}</div>` : ''}
+          </td>
+          <td class="py-1.5 px-2 border border-slate-300 align-top">
+            <div class="font-bold text-slate-900">${escHtml(it.Nama_Program || '-')}</div>
+            ${it.Uraian_Kegiatan ? `<div class="text-[9.5px] text-slate-600 mt-0.5">${escHtml(it.Uraian_Kegiatan)}</div>` : ''}
+            ${it.Catatan ? `<div class="text-[9px] italic text-slate-500 mt-0.5">Ket: ${escHtml(it.Catatan)}</div>` : ''}
+          </td>
+          <td class="py-1.5 px-2 border border-slate-300 text-right align-top whitespace-nowrap">${formatRkasRateCell(it)}</td>
+          <td class="py-1.5 px-2 border border-slate-300 align-top text-[9.5px] font-semibold text-slate-700">${escHtml(formatTimelineBadge(it.Timeline_Bulan))}</td>
+          <td class="py-1.5 px-2 border border-slate-300 text-right font-extrabold align-top whitespace-nowrap">${formatRp(it.Total_Anggaran)}</td>
+        </tr>
+      `).join('') : `<tr><td colspan="6" class="py-3 text-center text-slate-400 border border-slate-300">Belum ada item RKAS pada grup ini.</td></tr>`;
 
-        <div class="grid grid-cols-3 gap-2 text-[11px] p-2.5 rounded-xl bg-slate-50 border border-slate-300">
-          <div>Sumber Dana: <strong>${escHtml(def.sourceLabel)}</strong><br>Pagu Efektif: <strong>${formatRp(def.pagu)}</strong></div>
-          <div class="text-center">Total Mata Anggaran: <strong>${itemsBag.length} Item</strong><br>Total RKAS: <strong>${formatRp(totalRkas)}</strong></div>
-          <div class="text-right">Selisih terhadap Pagu:<br><strong class="${diff < 0 ? 'text-rose-700' : 'text-emerald-800'}">${diff >= 0 ? '+' : ''}${formatRp(diff)}</strong></div>
+      const tableContentHtml = Array.isArray(def.subGroups) ? `
+        ${def.subGroups.map(sg => {
+          const sgItems = itemsBag.filter(sg.matchRow);
+          const sgTot = sgItems.reduce((a, b) => a + (Number(b.Total_Anggaran) || 0), 0);
+          const sgDiff = (sg.pagu || 0) - sgTot;
+          return `
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center justify-between gap-2 bg-emerald-950 text-white px-2.5 py-1.5 rounded-t-lg text-[10.5px] font-extrabold">
+                <span>${escHtml(sg.label)}</span>
+                <span>Pagu: ${formatRp(sg.pagu)} &bull; RKAS: ${formatRp(sgTot)} &bull; Selisih: ${sgDiff >= 0 ? '+' : ''}${formatRp(sgDiff)}</span>
+              </div>
+              <table class="w-full text-[10px] text-left border-collapse border border-slate-300">
+                <thead class="bg-slate-100 text-[9px] uppercase text-slate-700">
+                  <tr>
+                    <th class="py-1.5 px-2 border border-slate-300 text-center w-8">No</th>
+                    <th class="py-1.5 px-2 border border-slate-300">Kode &amp; Kategori</th>
+                    <th class="py-1.5 px-2 border border-slate-300">Detail Mata Anggaran &amp; Penjelasan</th>
+                    <th class="py-1.5 px-2 border border-slate-300 text-right">Rincian</th>
+                    <th class="py-1.5 px-2 border border-slate-300">Timeline</th>
+                    <th class="py-1.5 px-2 border border-slate-300 text-right">Jumlah (Rp)</th>
+                  </tr>
+                </thead>
+                <tbody>${renderRkasPrintRowsHtml_(sgItems)}</tbody>
+                <tfoot class="bg-slate-100 font-extrabold text-slate-900">
+                  <tr>
+                    <td colspan="5" class="py-1.5 px-2 border border-slate-300 text-right">SUBTOTAL ${escHtml(sg.label.toUpperCase())} (${sgItems.length} item)</td>
+                    <td class="py-1.5 px-2 border border-slate-300 text-right whitespace-nowrap">${formatRp(sgTot)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          `;
+        }).join('')}
+        <div class="p-2.5 rounded-xl bg-slate-800 text-white font-extrabold text-[11px] flex justify-between items-center">
+          <span>GRAND TOTAL GABUNGAN (SDM &amp; HONOR + MANAGEMENT + YAYASAN)</span>
+          <span class="text-amber-300">${formatRp(totalRkas)}</span>
         </div>
-
+      ` : `
         <table class="w-full text-[10.5px] text-left border-collapse border border-slate-300">
           <thead class="bg-slate-100 text-[9.5px] uppercase text-slate-700">
             <tr>
@@ -6130,25 +6238,7 @@
               <th class="py-1.5 px-2 border border-slate-300 text-right">Jumlah (Rp)</th>
             </tr>
           </thead>
-          <tbody>
-            ${itemsBag.length ? itemsBag.map((it, idx) => `
-              <tr>
-                <td class="py-1.5 px-2 border border-slate-300 text-center align-top">${idx + 1}</td>
-                <td class="py-1.5 px-2 border border-slate-300 align-top">
-                  <div class="font-mono font-bold text-slate-800">${escHtml(it.Kode_Pos || '-')}</div>
-                  <div class="text-[9.5px] text-slate-500">${escHtml(it.Kategori_Belanja || '-')}</div>
-                </td>
-                <td class="py-1.5 px-2 border border-slate-300 align-top">
-                  <div class="font-bold text-slate-900">${escHtml(it.Nama_Program || '-')}</div>
-                  ${it.Uraian_Kegiatan ? `<div class="text-[9.5px] text-slate-600 mt-0.5">${escHtml(it.Uraian_Kegiatan)}</div>` : ''}
-                  ${it.Catatan ? `<div class="text-[9px] italic text-slate-500 mt-0.5">Ket: ${escHtml(it.Catatan)}</div>` : ''}
-                </td>
-                <td class="py-1.5 px-2 border border-slate-300 text-right align-top whitespace-nowrap">${formatRkasRateCell(it)}</td>
-                <td class="py-1.5 px-2 border border-slate-300 align-top text-[9.5px] font-semibold text-slate-700">${escHtml(formatTimelineBadge(it.Timeline_Bulan))}</td>
-                <td class="py-1.5 px-2 border border-slate-300 text-right font-extrabold align-top whitespace-nowrap">${formatRp(it.Total_Anggaran)}</td>
-              </tr>
-            `).join('') : `<tr><td colspan="6" class="py-4 text-center text-slate-400 border border-slate-300">Belum ada item RKAS untuk bagian ini.</td></tr>`}
-          </tbody>
+          <tbody>${renderRkasPrintRowsHtml_(itemsBag)}</tbody>
           <tfoot class="bg-slate-800 text-white font-extrabold">
             <tr>
               <td colspan="5" class="py-2 px-2 border border-slate-700 text-right">TOTAL ANGGARAN ${escHtml(def.label.toUpperCase())}</td>
@@ -6156,6 +6246,22 @@
             </tr>
           </tfoot>
         </table>
+      `;
+
+      document.getElementById('printDocArea').innerHTML = `
+        ${buildYayasanPrintHeaderHtml_(
+          isPengesahan ? 'LEMBAR PENGESAHAN RENCANA KEGIATAN & ANGGARAN (RKAS)' : 'LEMBAR PENGAJUAN PEMBAHASAN RENCANA KEGIATAN & ANGGARAN (RKAS)',
+          `${escHtml(def.label)} &bull; Tahun Ajaran ${escHtml(ta)}`,
+          `No. Dokumen: <strong>${escHtml(noDok)}</strong> &bull; Status: <strong>${escHtml(rec.Status_Siklus || 'Disusun')}</strong>`
+        )}
+
+        <div class="grid grid-cols-3 gap-2 text-[11px] p-2.5 rounded-xl bg-slate-50 border border-slate-300">
+          <div>Sumber Dana: <strong>${escHtml(def.sourceLabel)}</strong><br>Pagu Efektif: <strong>${formatRp(def.pagu)}</strong></div>
+          <div class="text-center">Total Mata Anggaran: <strong>${itemsBag.length} Item</strong><br>Total RKAS: <strong>${formatRp(totalRkas)}</strong></div>
+          <div class="text-right">Selisih terhadap Pagu:<br><strong class="${diff < 0 ? 'text-rose-700' : 'text-emerald-800'}">${diff >= 0 ? '+' : ''}${formatRp(diff)}</strong></div>
+        </div>
+
+        <div class="space-y-3">${tableContentHtml}</div>
 
         ${rec.Catatan_Pembahasan || rec.Catatan_Dir_Pembahasan ? `
           <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[10px] space-y-0.5">
@@ -6175,8 +6281,8 @@
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center text-[10.5px] pt-4">
             <div>
               <div>Diajukan Oleh,</div>
-              <div class="font-bold">${escHtml(def.key === 'SDM_SPP' ? 'Kepala Bagian SDM & Organisasi' : 'Pengguna Anggaran')}</div>
-              <div class="text-[9.5px] text-slate-500">(${escHtml(def.unit && def.key !== 'SDM_SPP' ? def.unit : def.entitas)})</div>
+              <div class="font-bold">${escHtml(def.key === 'PUSAT_YAYASAN' ? 'Kepala Bagian SDM & Organisasi' : 'Pengguna Anggaran')}</div>
+              <div class="text-[9.5px] text-slate-500">(${escHtml(def.key === 'PUSAT_YAYASAN' ? 'Kantor Pusat Yayasan' : (def.unit || def.entitas))})</div>
               <div class="mt-14 font-bold underline">${escHtml(pengajuName)}</div>
             </div>
             <div>
@@ -6202,13 +6308,13 @@
           <div class="grid grid-cols-2 gap-6 text-center text-[11px] pt-6">
             <div>
               <div>Diajukan Pembahasan Oleh,</div>
-              <div class="font-bold">${escHtml(def.key === 'SDM_SPP' ? 'Kepala Bagian SDM & Organisasi' : 'Pengguna Anggaran')}</div>
+              <div class="font-bold">${escHtml(def.key === 'PUSAT_YAYASAN' ? 'Kepala Bagian SDM & Organisasi' : 'Pengguna Anggaran')}</div>
               <div class="mt-14 font-bold underline">${escHtml(pengajuName)}</div>
             </div>
             <div>
               <div>Dibahas &amp; Disetujui Oleh,</div>
               <div class="font-bold">Direktur Eksekutif</div>
-              <div class="mt-14 font-bold underline">${escHtml(rec.Approved_Pembahasan_By || st.KETUA_MANAGEMENT || 'Direktur Eksekutif')}</div>
+              <div class="mt-14 font-bold underline">${escHtml(rec.Approved_Pembahasan_By || pjb.direkturEksekutif)}</div>
             </div>
           </div>
         `}
@@ -6223,11 +6329,11 @@
       const st = angState.settings || {};
       document.getElementById('printDocModalTitle').innerText = `Bukti Pencairan ${d.No_Pengajuan}`;
       document.getElementById('printDocArea').innerHTML = `
-        <div class="text-center border-b-2 border-dashed border-slate-400 pb-3 space-y-1">
-          <div class="font-extrabold text-sm">${escHtml(st.NAMA_LEMBAGA || 'YAYASAN ISLAM AL QALAM AMANAH UMMAT')}</div>
-          <div class="text-[11px] text-slate-600">${escHtml(st.ALAMAT_LEMBAGA || '')}</div>
-          <div class="inline-block px-3 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-extrabold text-[10px]">BUKTI PENCAIRAN ANGGARAN (SPD)</div>
-        </div>
+        ${buildYayasanPrintHeaderHtml_(
+          'BUKTI PENCAIRAN ANGGARAN (SPD)',
+          `No. Pengajuan: ${escHtml(d.No_Pengajuan)}`,
+          `Tanggal Cair: <strong>${escHtml(d.Disbursed_At || '-')}</strong>`
+        )}
         <div class="grid grid-cols-2 gap-y-1.5 text-[11px] border-b pb-3">
           <div>No. Pengajuan: <strong>${escHtml(d.No_Pengajuan)}</strong></div>
           <div class="text-right">Tanggal Cair: <strong>${escHtml(d.Disbursed_At || '-')}</strong></div>
@@ -6308,10 +6414,11 @@
         document.getElementById('setKategoriBelanjaList').value = getRkasCategoriesList().join(' | ');
         renderSettingsKategoriChips();
       }
-      document.getElementById('setKetuaYayasan').value = st.KETUA_YAYASAN || '';
-      if (document.getElementById('setSekretarisYayasan')) document.getElementById('setSekretarisYayasan').value = st.SEKRETARIS_YAYASAN || '';
-      document.getElementById('setKetuaMgmt').value = st.KETUA_MANAGEMENT || '';
-      document.getElementById('setKabagKeu').value = st.KABAG_KEUANGAN || '';
+      const pjb = getResolvedPejabatUI();
+      document.getElementById('setKetuaYayasan').value = st.KETUA_YAYASAN || pjb.ketuaYayasan || '';
+      if (document.getElementById('setSekretarisYayasan')) document.getElementById('setSekretarisYayasan').value = st.SEKRETARIS_YAYASAN || pjb.sekretarisYayasan || '';
+      document.getElementById('setKetuaMgmt').value = st.KETUA_MANAGEMENT || pjb.direkturEksekutif || '';
+      document.getElementById('setKabagKeu').value = st.KABAG_KEUANGAN || pjb.kabagKeuangan || '';
       if (document.getElementById('setPpaThresholdYayasan')) document.getElementById('setPpaThresholdYayasan').value = st.PPA_THRESHOLD_YAYASAN || '0';
       if (document.getElementById('setApproverKabagSdm')) document.getElementById('setApproverKabagSdm').value = st.APPROVER_KABAG_SDM_USER || '';
       if (document.getElementById('setApproverDirektur')) document.getElementById('setApproverDirektur').value = st.APPROVER_DIREKTUR_USER || '';
