@@ -1711,6 +1711,19 @@
       return DEFAULT_ANGGARAN_API_URL;
     }
 
+    function notifyAngMutated_(fn) {
+      if (!/^(save|delete|copy|update|submit|advance|create|disburse|upload|import|cancel)/i.test(String(fn || ''))) return;
+      const msg = { type: 'alqalam-module-mutated', sourceApp: 'anggaran', fn: String(fn || ''), ts: Date.now() };
+      try { localStorage.setItem('ALQALAM_LAST_MUTATION_V1', String(msg.ts)); } catch (e) {}
+      try { if (window.parent && window.parent !== window) window.parent.postMessage(msg, '*'); } catch (e) {}
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          if (!window.__alqalamSyncBc) window.__alqalamSyncBc = new BroadcastChannel('alqalam_erp_sync_v1');
+          window.__alqalamSyncBc.postMessage(msg);
+        }
+      } catch (e) {}
+    }
+
     async function callAngApi(fn, args = []) {
       if (isRunningInsideGas()) {
         return new Promise((resolve, reject) => {
@@ -1718,7 +1731,10 @@
             .withSuccessHandler(res => {
               if (!res) reject(new Error('Respon kosong dari server GAS (' + fn + ').'));
               else if (res.success === false) reject(new Error(res.error || 'Proses gagal.'));
-              else resolve(res);
+              else {
+                notifyAngMutated_(fn);
+                resolve(res);
+              }
             })
             .withFailureHandler(err => reject(err));
           if (typeof runner[fn] === 'function') runner[fn].apply(runner, args);
@@ -1736,6 +1752,7 @@
       let parsed;
       try { parsed = JSON.parse(text); } catch (e) { throw new Error('Respon server tidak valid: ' + text.slice(0, 120)); }
       if (!parsed || parsed.success === false) throw new Error((parsed && parsed.error) || 'Permintaan gagal.');
+      notifyAngMutated_(fn);
       return parsed;
     }
 
@@ -1936,12 +1953,38 @@
       });
     }
 
-    async function reloadAnggaranData(showToast, forceFullSync) {
+    let __angAutoSyncTimer = null;
+    let __angLastSyncAt = 0;
+    function scheduleAngAutoSync_() {
+      if (!angState || !angState.user) return;
+      if (Date.now() - __angLastSyncAt < 1800) return;
+      clearTimeout(__angAutoSyncTimer);
+      __angAutoSyncTimer = setTimeout(() => {
+        if (!angState || !angState.user) return;
+        __angLastSyncAt = Date.now();
+        reloadAnggaranData(false, true, true);
+      }, 250);
+    }
+    window.addEventListener('message', ev => {
+      if (ev && ev.data && ev.data.type === 'alqalam-auto-sync') scheduleAngAutoSync_();
+    });
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        if (!window.__alqalamSyncBc) window.__alqalamSyncBc = new BroadcastChannel('alqalam_erp_sync_v1');
+        window.__alqalamSyncBc.addEventListener('message', ev => {
+          const d = ev && ev.data;
+          if (d && d.type === 'alqalam-module-mutated' && d.sourceApp !== 'anggaran') scheduleAngAutoSync_();
+        });
+      }
+    } catch (e) {}
+
+    async function reloadAnggaranData(showToast, forceFullSync, forceBypassCache) {
+      const bypass = !!(showToast || forceBypassCache);
       try {
-        if (forceFullSync || !angState.academicYearsList.length) {
-          const snap = !showToast ? await idbGetCacheAng_('ALQALAM_ANG_SNAP_V1') : null;
-          const clientVer = (!showToast && snap && snap.dataVersion && snap.data) ? snap.dataVersion : '';
-          let data = await callAngApi('getInitialAnggaranData', [!!showToast, clientVer]);
+        if (forceFullSync || bypass || !angState.academicYearsList.length) {
+          const snap = !bypass ? await idbGetCacheAng_('ALQALAM_ANG_SNAP_V1') : null;
+          const clientVer = (!bypass && snap && snap.dataVersion && snap.data) ? snap.dataVersion : '';
+          let data = await callAngApi('getInitialAnggaranData', [bypass, clientVer]);
           if (data && data.unchanged && snap && snap.data) {
             if (angState.posBuckets && angState.rkasItems && angState.academicYearsList.length > 0 && angState._hydratedOnce) return;
             data = snap.data;
